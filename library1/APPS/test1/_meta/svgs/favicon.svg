@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img">
+<title>Tests</title>
+<defs>
+ <linearGradient id="tile" x2="0" y2="1"><stop stop-color="#2f9bb8"/><stop offset="1" stop-color="#15506e"/></linearGradient>
+ <linearGradient id="brass" x2="0.2" y2="1"><stop stop-color="#ffe997"/><stop offset="1" stop-color="#ff9643"/></linearGradient>
+ <linearGradient id="liquid" x2="0" y2="1"><stop stop-color="#7ef0d4"/><stop offset="1" stop-color="#2bb89a"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="16" fill="url(#tile)"/>
+<rect x="1.5" y="1.5" width="61" height="61" rx="14.5" fill="none" stroke="#fff5de" stroke-opacity=".3" stroke-width="1.5"/>
+<g fill="#fff5de" stroke-linejoin="round" stroke-linecap="round">
+<path d="M26 12h12v4h-3.2v10.2L46 50.5A6 6 0 0 1 40.6 58H23.4A6 6 0 0 1 18 50.5L29.2 26.2V16H26z" fill="#e8fbff"/>
+<path d="M24.2 38.5 20.4 49.2A4.2 4.2 0 0 0 24.3 55h15.4a4.2 4.2 0 0 0 3.9-5.8L39.8 38.5c-3.2 2.4-12.4 2.4-15.6 0z" fill="url(#liquid)"/>
+<circle cx="28.5" cy="46.5" r="2.1" fill="#d8fff6"/>
+<circle cx="35.8" cy="49.2" r="1.5" fill="#d8fff6"/>
+<rect x="25" y="11" width="14" height="4.2" rx="1.4" fill="url(#brass)"/>
+</g></svg>

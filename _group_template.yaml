@@ -1,0 +1,16 @@
+# Group template. Copy this file into a folder of apps as _group.yaml.
+# The folder name is the group ID. Each child app needs its own index.html and _app.yaml.
+# Replace the sample values before use.
+schema_version: 2
+
+# The library shows this name on the filter and badges.
+group:
+  name: 'Example group'
+  description: 'Keep related sample apps together.'
+  # detail: 'Explain what someone can do after opening the group.'
+
+# The library uses this symbol and palette color on the filter and badges.
+# Omit appearance to use lucide:folder and neutral.
+appearance:
+  icon: 'lucide:folder'
+  color: 'neutral'

@@ -1,0 +1,35 @@
+# Library template. Copy this file to a library root as _library.yaml.
+# The folder name is the library ID. Replace the sample values before use.
+schema_version: 2
+
+# Keep the name identical to the folder. The viewer and sidebar use this name.
+# group_by is the initial grouping. Choose folder, space, tag, date or none.
+library:
+  # Library release, independent of the YAML schema. Increment for each release.
+  version: '1.0.0'
+  name: 'Example library'
+  description: 'Browse sample pages in the local library.'
+  # detail: 'Explain what someone can do after opening the library.'
+  group_by: 'folder'
+
+# The icon identifies the library. Put a favicon in svgs/ if the viewer uses one.
+appearance:
+  icon: 'lucide:library'
+  color: 'primary'
+  # favicon: 'svgs/favicon.svg'
+
+# Tags are descriptive words, independent of the folder name.
+catalog:
+  tags: [example, library]
+  # sort_name: 'Example'
+
+# Quote ISO dates. Keep created fixed and change updated when editing the library.
+dates:
+  created: '2026-12-19'
+  updated: '2026-12-19'
+
+# Match the local server's loopback port and X-Preview header.
+# Apps live in APPS/. Use those HTML files directly for offline use.
+server:
+  port: 8123
+  preview: 'example-library'

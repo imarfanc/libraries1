@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img">
+<title>library1</title>
+<defs>
+ <linearGradient id="tile" x2="0" y2="1"><stop stop-color="#3d6fd6"/><stop offset="1" stop-color="#1b3a86"/></linearGradient>
+ <linearGradient id="brass" x2="0.2" y2="1"><stop stop-color="#ffe997"/><stop offset="1" stop-color="#ff9643"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="16" fill="url(#tile)"/>
+<rect x="1.5" y="1.5" width="61" height="61" rx="14.5" fill="none" stroke="#fff5de" stroke-opacity=".3" stroke-width="1.5"/>
+<g fill="#fff5de" stroke-linejoin="round" stroke-linecap="round">
+<rect x="12" y="14" width="40" height="38" rx="4" fill="#17306e"/>
+<rect x="15" y="18" width="7" height="26" rx="1.4" fill="#f2c14e"/>
+<rect x="23.5" y="16" width="6.5" height="28" rx="1.4" fill="#ef7a5a"/>
+<rect x="31.5" y="20" width="7" height="24" rx="1.4" fill="#7ed0c4"/>
+<rect x="40" y="17" width="8" height="27" rx="1.4" fill="url(#brass)"/>
+<rect x="14" y="45" width="36" height="4.5" rx="1.4" fill="#fff5de"/>
+</g></svg>

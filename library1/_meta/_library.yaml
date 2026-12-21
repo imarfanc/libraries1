@@ -1,0 +1,24 @@
+# library1. Apps live in APPS/.
+schema_version: 2
+
+library:
+  version: '1.0.0'
+  name: 'library1'
+  description: 'Browse local HTML apps for practice, play and everyday tasks.'
+  group_by: 'folder'
+
+appearance:
+  icon: 'lucide:library'
+  color: 'primary'
+  favicon: 'svgs/favicon.svg'
+
+catalog:
+  tags: [apps, local, html]
+
+dates:
+  created: '2026-12-21'
+  updated: '2026-12-21'
+
+server:
+  port: 8123
+  preview: 'library1'
