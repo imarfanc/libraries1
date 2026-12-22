@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test 2 · Google todos</title>
+<link rel="icon" type="image/svg+xml" href="svgs/favicon.svg">
+<style>
+  :root { color-scheme: light dark; }
+  body { max-width: 480px; margin: 48px auto; padding: 0 20px; font: 17px/1.5 system-ui, sans-serif; }
+  button, input { font: inherit; padding: 6px 12px; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; }
+  ul { padding: 0; list-style: none; }
+  li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; overflow-wrap: anywhere; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>test2</h1>
+<p id="message" role="status"></p>
+<button id="sign-in">Continue with Google</button>
+
+<div id="app" hidden>
+  <form id="add">
+    <input id="text" aria-label="New todo" placeholder="Buy milk" maxlength="500" required>
+    <button>Add</button>
+  </form>
+  <ul id="todos"></ul>
+  <button id="sign-out">Sign out</button>
+</div>
+
+<script>
+// Opened on this Mac, the page uses the backend1 running here. Anywhere else, the one online.
+const API = location.hostname === "localhost" ? "http://localhost:26351" : "https://backend1.arfanc.com";
+const $ = (id) => document.getElementById(id);
+
+// Shoo's script keeps the sign-in. backend1 checks it on every request.
+async function call(method, path, body) {
+  const headers = { Authorization: "Bearer " + Shoo.getIdentity().token, "Content-Type": "application/json" };
+  const res = await fetch(API + path, { method, headers, body: body && JSON.stringify(body) });
+  const answer = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(answer.error ?? "Something went wrong"), { status: res.status });
+  return answer;
+}
+
+async function showTodos() {
+  const rows = [];
+  let next = "";
+  do {   // 100 at a time
+    const page = await call("GET", "/store/test2-todos?after=" + encodeURIComponent(next));
+    rows.push(...page.rows);
+    next = page.next;
+  } while (next);
+  $("todos").replaceChildren(...rows.map(({ id, data, version }) => {
+    const li = document.createElement("li"), remove = document.createElement("button");
+    remove.textContent = "Delete";
+    remove.onclick = () => run(() => call("DELETE", `/store/test2-todos/${id}?version=${version}`));
+    li.append(data.text, remove);
+    return li;
+  }));
+}
+
+// Does something, then shows the latest list, or says what went wrong.
+async function run(action = () => {}) {
+  $("message").textContent = "";
+  try {
+    await action();
+    await showTodos();
+  } catch (e) {
+    if (e.status === 401) Shoo.clearIdentity();        // shows the sign-in button again
+    if (e.status === 409) await showTodos().catch(() => {});   // changed in another tab, so load the latest
+    $("message").textContent = e.status === 401 ? "Your sign-in ran out. Sign in again."
+      : e.status === 409 ? "That changed in another tab. This is the latest."
+      : e instanceof TypeError ? "Can't reach backend1. Is it running?" : e.message;
+  }
+}
+
+function show() {
+  const signedIn = Boolean(Shoo.getIdentity().userId);
+  $("sign-in").hidden = signedIn;
+  $("app").hidden = !signedIn;
+  $("todos").replaceChildren();
+  if (signedIn) run();
+}
+
+$("sign-in").onclick = () => Shoo.startSignIn();
+$("sign-out").onclick = () => { Shoo.clearIdentity(); show(); };
+$("add").onsubmit = (event) => {
+  event.preventDefault();
+  const text = $("text").value.trim();
+  const id = Date.now() + "-" + Math.random().toString(36).slice(2, 8);   // sorts by time added
+  if (text) run(async () => { await call("PUT", "/store/test2-todos/" + id, { data: { text } }); $("text").value = ""; });
+};
+
+// The library viewer is not one of the origins registered with Shoo.
+$("sign-in").hidden = true;
+if (location.protocol === "file:" || location.hostname === "127.0.0.1" ||
+    (location.hostname === "localhost" && location.port !== "26352")) {
+  $("message").textContent = "Google needs this test’s own address. In backend1 run pnpm dev and ./serve.sh test2 in separate terminals. Open http://localhost:26352/ in a browser.";
+} else {
+  const script = document.createElement("script");
+  script.src = "https://shoo.dev/shoo.js";
+  script.dataset.shooScope = "profile email";
+  script.onload = () => { Shoo.subscribe(show); show(); };
+  script.onerror = () => { $("message").textContent = "Can’t reach Shoo. Reload to try again."; };
+  document.head.append(script);
+}
+</script>
+</body>
+</html>

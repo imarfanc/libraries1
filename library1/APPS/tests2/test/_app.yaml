@@ -1,0 +1,29 @@
+schema_version: 2
+
+app:
+  version: '1.0.0'
+  name: 'Test 1 · Key login'
+  description: 'Test todos, temporary weather and file uploads with a backend1 key.'
+  detail: 'Start pnpm dev in backend1. Enter the local key when prompted.'
+
+appearance:
+  icon: lucide:key-round
+  color: success
+  favicon: 'svgs/favicon.svg'
+
+catalog:
+  space: general
+  tags: [backend1, key, storage, files]
+
+dates:
+  created: '2026-12-19'
+  updated: '2026-12-21'
+
+runtime:
+  runs: frame
+  entry_point: 'index.html'
+  secondary_links: []
+  keys: []
+  storage:
+    - { kind: localstorage, name: '{site}.test', about: 'The local backend1 key until you disconnect.' }
+    - { kind: backend1, name: 'local', about: 'Shared todos, weather and files on this Mac.' }

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence · Text to speech</title>
+<link rel="icon" type="image/svg+xml" href="svgs/favicon.svg">
+<script>
+try { if (["light", "dark"].includes(localStorage["library1.cadence.theme"])) document.documentElement.dataset.theme = localStorage["library1.cadence.theme"]; } catch {}
+</script>
+<link rel="stylesheet" href="studio.css">
+<script defer src="studio.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M8 16v4m5-9v14m5-19v24m5-17v10m5-7v4" stroke="var(--lime)" stroke-width="2.6" stroke-linecap="round"/></svg>Cadence</div>
+  <button id="theme" role="switch" aria-checked="false">Dark mode<span aria-hidden="true"></span></button>
+  <div id="account" class="row" hidden>
+    <span id="avatar" aria-hidden="true"></span>
+    <div class="identity">
+      <strong id="name" dir="auto"></strong>
+      <div>Google<span id="email"></span></div>
+    </div>
+    <button id="out">Sign out</button>
+  </div>
+</header>
+<main>
+  <section>
+    <h1>Text to speech</h1>
+    <details id="engine" hidden>
+      <summary><strong id="provider"></strong><code id="model"></code></summary>
+      <div class="route">Live API <code id="endpoint"></code></div>
+      <div class="route" id="upstream">Gemini Interactions API <code>generativelanguage.googleapis.com/v1beta/interactions</code></div>
+    </details>
+    <form id="editor">
+      <fieldset id="fields">
+        <div class="row"><label for="text">Script</label><button type="button" id="sample">Try a sample</button></div>
+        <div class="script">
+          <textarea id="text" dir="auto" placeholder="Type or paste what you want to hear…" aria-describedby="count"></textarea>
+          <small id="count">0 / 2,000</small>
+        </div>
+        <label for="engineChoice">Speech model</label>
+        <select id="engineChoice" disabled><option>Google · Gemini 3.8 Flash Lite</option></select>
+        <label for="voice">Voice</label>
+        <select id="voice">
+          <option value="Kore">Kore · Firm</option><option value="Aoede">Aoede · Breezy</option>
+          <option value="Charon">Charon · Informative</option><option value="Puck">Puck · Upbeat</option>
+          <option value="Zephyr">Zephyr · Bright</option><option value="Fenrir">Fenrir · Excitable</option>
+        </select>
+        <label for="style">Delivery <small>Optional</small></label>
+        <input id="style" maxlength="200" placeholder="Warm and relaxed, with a slow pace">
+        <a class="primary" id="native" href="native-google" hidden>Continue with Google</a>
+        <button class="primary" id="submit" disabled><svg id="google" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22.6 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h6c-.7 2.9-3.2 4.5-6 4.5A6.8 6.8 0 1 1 12 5.2c1.6 0 3 .6 4.2 1.6L19.4 4A11 11 0 1 0 12 23c6.5 0 10.6-4.6 10.6-10.7Z"/></svg><span id="action">Continue with Google</span></button>
+      </fieldset>
+      <p class="note">Your scripts and recordings are saved online at backend1.arfanc.com. Your chosen provider receives your script, voice and supported delivery instructions.</p>
+    </form>
+    <p id="message" role="status"></p>
+    <p id="setup" hidden>New recordings need a configured provider on backend1. Saved audio still works.</p>
+  </section>
+  <section class="library">
+    <div class="cover" aria-hidden="true">
+      <svg viewBox="0 0 500 244" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="sky" x2=".75" y2="1"><stop stop-color="#a4b9f6"/><stop offset=".67" stop-color="#ffd9b8"/><stop offset="1" stop-color="#ff946c"/></linearGradient>
+          <filter id="grain"><feTurbulence baseFrequency=".64" numOctaves="3" stitchTiles="stitch"/></filter>
+        </defs>
+        <rect width="500" height="244" fill="url(#sky)"/>
+        <circle fill="#fff4cf" cx="334" cy="86" r="50"/>
+        <path fill="#c08fb1" d="M0 77Q70 76 150 122T336 125T500 90V244H0"/>
+        <path fill="#7164a7" d="M0 97C81 102 128 129 203 150C337 187 362 94 500 68V244H0"/>
+        <path fill="#433b73" d="M0 114Q72 120 194 173T500 102V244H0"/>
+        <path fill="#24213d" d="M0 150C132 157 229 265 500 137V244H0"/>
+        <rect width="500" height="244" filter="url(#grain)" opacity=".19"/>
+        <g id="wave" stroke="#fff" stroke-width="3.3" stroke-linecap="round"></g>
+      </svg>
+    </div>
+    <div id="player" hidden>
+      <div class="row"><strong id="now"></strong><a id="download">Download WAV ↓</a></div>
+      <div id="playedModel"></div>
+      <audio id="audio" controls></audio>
+    </div>
+    <div class="row"><h2>Your recordings</h2><button id="refresh" hidden>Refresh</button></div>
+    <p id="empty">Sign in to generate speech and see your saved recordings here.</p>
+    <ul id="list"></ul>
+    <button id="more" hidden>Load older recordings</button>
+  </section>
+</main>
+<template id="recording">
+  <li>
+    <div class="row"><strong></strong><small></small></div>
+    <p dir="auto"></p><div class="direction"></div>
+    <div class="row controls"><button class="play">▶ Play</button><button class="reuse">Use script</button><button class="delete">Delete</button></div>
+  </li>
+</template>
+</body>
+</html>

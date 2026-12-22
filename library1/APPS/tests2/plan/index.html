@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>backend1: one Worker for all your pages</title>
+<link rel="icon" type="image/svg+xml" href="svgs/favicon.svg">
+<meta name="color-scheme" content="dark">
+<style>
+  /* first paint is already dark, before any other CSS or font loads */
+  html { color-scheme: dark; background: #141312; color: #ece8df; }
+  /* always reserve the vertical scrollbar, so the column never moves sideways while the page grows */
+  html { overflow-y: scroll; scrollbar-gutter: stable; }
+  /* opening a #section link or reloading: keep the page hidden until it sits at the right place */
+  html.pos-wait body { visibility: hidden; }
+</style>
+<script>
+// Apply the saved reading font and tab mode before first paint.
+(function () {
+  var d = document.documentElement;
+  var f = 'serif', m = 'scroll';
+  try { var v = localStorage.getItem('library1.plan.font'); if (v === 'serif' || v === 'quattro' || v === 'sans') f = v; } catch (e) {}
+  try { if (localStorage.getItem('library1.plan.nav-mode') === 'focus') m = 'focus'; } catch (e) {}
+  d.setAttribute('data-font', f);
+  d.setAttribute('data-nav-mode', m);
+  // Focus mode opened on a section link: show only that section from the first paint.
+  var h = location.hash.slice(1);
+  if (m === 'focus' && /^s[1-9]$/.test(h)) {
+    document.write('<style id="pre-focus">section[id]:not(#' + h + '){display:none}<\/style>');
+  }
+})();
+</script>
+<script>
+// Scroll position. The browser's own restore and its jump to #s1..#s9 both happen while the page is
+// still loading, so either can land on the wrong place (top of the page, or the section heading).
+// Instead: a reload goes back to the saved block (section + element + offset, kept in sessionStorage);
+// opening a #section link goes to that section. The spot is re-applied while the page settles
+// (parsing, fonts, code colours, load) and dropped as soon as the reader scrolls or clicks.
+(function () {
+  var KEY = 'library1.plan.pos';
+  var SEL = 'section[id] > .sec-head, section[id] > .body > *';
+  try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) {}
+  var type = 'navigate';
+  try {
+    var ne = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    if (ne) type = ne.type;
+    else if (performance.navigation) type = ['navigate', 'reload', 'back_forward'][performance.navigation.type] || 'navigate';
+  } catch (e) {}
+  var hash = location.hash.slice(1);
+  var hashSec = /^s[1-9]$/.test(hash) ? hash : null;
+  var focus = document.documentElement.getAttribute('data-nav-mode') === 'focus';
+  var saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
+  var target = null;
+  if ((type === 'reload' || type === 'back_forward') && saved && saved.id) {
+    // Focus mode shows only the #section, so a spot saved in another section can't be used.
+    target = (focus && hashSec && saved.id !== hashSec) ? { id: hashSec } : saved;
+  } else if (hashSec) {
+    target = { id: hashSec };
+  }
+  var pinning = !!target, done = { dcl: false, load: false, fonts: false };
+  var root = document.documentElement;
+  function reveal() { root.classList.remove('pos-wait'); }
+  if (pinning) { root.classList.add('pos-wait'); setTimeout(reveal, 1500); }
+
+  function anchor() {
+    // the line just below the sticky top bar (narrow screens), or the top of the window
+    var bar = document.querySelector('.sidenav'), line = 4;
+    if (bar && getComputedStyle(bar).position === 'sticky') line += Math.max(0, bar.getBoundingClientRect().bottom);
+    var secs = document.querySelectorAll('section[id]'), cur = null;
+    for (var i = 0; i < secs.length; i++) {
+      if (getComputedStyle(secs[i]).display === 'none') continue;
+      if (secs[i].getBoundingClientRect().top <= line) cur = secs[i]; else break;
+    }
+    if (!cur) return { id: 'top', y: window.scrollY };
+    var els = cur.querySelectorAll(SEL.replace(/section\[id\]/g, '#' + cur.id));
+    for (var j = 0; j < els.length; j++) {
+      var r = els[j].getBoundingClientRect();
+      if (r.bottom > line) return { id: cur.id, idx: j, off: Math.round(r.top) };
+    }
+    return { id: cur.id, idx: 0, off: Math.round(cur.getBoundingClientRect().top) };
+  }
+  function save() {
+    if (pinning) return;
+    try { sessionStorage.setItem(KEY, JSON.stringify(anchor())); } catch (e) {}
+  }
+  function apply() {
+    if (!pinning) return;
+    if (target.id === 'top') {
+      window.scrollTo(0, target.y || 0);
+      if (Math.abs(window.scrollY - (target.y || 0)) < 2) reveal();
+      return;
+    }
+    var sec = document.getElementById(target.id);
+    if (!sec) return;
+    var els = target.idx != null ? sec.querySelectorAll(SEL.replace(/section\[id\]/g, '#' + target.id)) : null;
+    var el = els && els[target.idx];
+    if (el) window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - target.off);
+    else if (target.idx == null) sec.scrollIntoView({ block: 'start' });
+    else return; // saved block not parsed yet
+    reveal();
+  }
+  function stop() {
+    reveal();
+    if (!pinning) return;
+    pinning = false;
+    if (mo) mo.disconnect();
+    if (ro) ro.disconnect();
+  }
+  function settle(k) {
+    done[k] = true;
+    apply();
+    if (done.dcl && done.load && done.fonts) {
+      // a last pass or two once late layout has run, then hand the page back to the reader
+      // (timers, not animation frames, so a tab opened in the background still lets go)
+      setTimeout(function () { apply(); setTimeout(function () { apply(); stop(); save(); }, 150); }, 50);
+    }
+  }
+
+  var mo = null, ro = null;
+  if (pinning) {
+    mo = new MutationObserver(apply);
+    mo.observe(document.documentElement, { childList: true, subtree: true });
+    if (window.ResizeObserver) { ro = new ResizeObserver(apply); ro.observe(document.documentElement); }
+    ['wheel', 'touchstart', 'mousedown', 'keydown'].forEach(function (ev) {
+      window.addEventListener(ev, function () { stop(); }, { capture: true, passive: true });
+    });
+    setTimeout(function () { stop(); save(); }, 8000); // never hold the page longer than this
+  }
+  document.addEventListener('DOMContentLoaded', function () { settle('dcl'); reveal(); });
+  window.addEventListener('load', function () { settle('load'); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { settle('fonts'); }); else done.fonts = true;
+
+  var t = 0;
+  window.addEventListener('scroll', function () {
+    if (pinning) return;
+    clearTimeout(t); t = setTimeout(save, 120);
+  }, { passive: true });
+  window.addEventListener('pagehide', save);
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Quattrocento:wght@400;700&display=block">
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #ece8df;
+    --ink-2: #c4bfb4;
+    --ink-3: #9b968b;
+    --paper: #141312;
+    --card: #1d1c1a;
+    --line: #34322e;
+    --accent: #e8895c;
+    --accent-ink: #1a120d;
+    --accent-soft: #3a2519;
+    --ok: #7fc98f;
+    --ok-soft: #1a2e20;
+    --ok-line: #2e4a35;
+    --ok-text: #cfe8d5;
+    --warn: #e6b450;
+    --warn-soft: #2e2512;
+    --warn-line: #4f3f1c;
+    --warn-text: #efdfb8;
+    --guess: #b9a6ec;
+    --guess-soft: #221e30;
+    --guess-line: #3b3452;
+    --guess-text: #dcd4f2;
+    --chip: #2a2825;
+    --th-bg: #252320;
+    --code-bg: #0d0c0b;
+    --code-ink: #e6e1d6;
+    --code-line: #2c2a27;
+    --code-comment: #8f8a7f;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font: var(--sans);
+  }
+  /* reading font (body text and headings); code keeps --mono */
+  html[data-font="serif"] { --font: "Quattrocento", Georgia, "Times New Roman", serif; }
+  html[data-font="quattro"] { --font: "iA Writer Quattro S", "iA Writer Quattro V", "iA Writer Quattro", ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  html[data-font="sans"] { --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.6 var(--font);
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 56px 24px 96px; }
+
+  header { margin-bottom: 40px; }
+  .eyebrow {
+    font: 600 12px/1 var(--sans);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 14px;
+  }
+  h1 { font-size: 38px; line-height: 1.15; margin: 0 0 14px; letter-spacing: -.02em; }
+  .lede { font-size: 18px; color: var(--ink-2); margin: 0; max-width: 640px; }
+
+  /* flow strip */
+  .flow {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin: 32px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .flow li {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 12px 14px;
+    font-size: 13px;
+    color: var(--ink-2);
+    position: relative;
+  }
+  .flow li b { display: block; color: var(--ink); font-size: 14px; margin-bottom: 2px; }
+  .flow li:not(:last-child)::after {
+    content: "→";
+    position: absolute; right: -9px; top: 50%;
+    transform: translateY(-50%);
+    color: var(--ink-3); font-size: 14px;
+    background: var(--paper); line-height: 1;
+  }
+
+  /* contents */
+  nav.toc {
+    margin: 40px 0 48px;
+    padding: 20px 24px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  nav.toc h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); margin: 0 0 10px; }
+  nav.toc ol { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 32px; }
+  nav.toc li { padding: 3px 0; break-inside: avoid; }
+  nav.toc a { color: var(--ink); text-decoration: none; }
+  nav.toc a:hover { color: var(--accent); }
+  nav.toc .n { display: inline-block; width: 24px; font: 600 13px var(--mono); color: var(--accent); }
+
+  /* sections */
+  section { margin: 0 0 56px; scroll-margin-top: 24px; }
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 14px; }
+  .num {
+    flex: none;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: 700 15px/36px var(--mono);
+    text-align: center;
+    transform: translateY(-3px);
+  }
+  h2 { font-size: 24px; line-height: 1.25; margin: 0; letter-spacing: -.01em; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  p { margin: 0 0 12px; }
+  .body { padding-left: 50px; }
+  ul, ol { padding-left: 20px; margin: 0 0 12px; }
+  li { margin: 4px 0; }
+  code { font: 14px var(--mono); background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+
+  pre {
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border: 1px solid var(--code-line);
+    font: 13px/1.55 var(--mono);
+    padding: 18px 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    margin: 12px 0 16px;
+  }
+  pre code { background: none; padding: 0; font: inherit; color: inherit; }
+  pre .c { color: var(--code-comment); }
+  pre code.shiki-done .line { display: inline; }
+  .label { font: 600 12px var(--mono); color: var(--ink-3); margin: 16px 0 -6px; }
+
+  /* steps */
+  ol.steps { list-style: none; padding: 0; counter-reset: s; }
+  ol.steps > li {
+    counter-increment: s;
+    position: relative;
+    padding: 0 0 14px 40px;
+  }
+  ol.steps > li::before {
+    content: counter(s);
+    position: absolute; left: 0; top: 1px;
+    width: 26px; height: 26px; border-radius: 6px;
+    background: var(--accent-soft); color: var(--accent);
+    font: 700 13px/26px var(--mono); text-align: center;
+  }
+
+  /* notes */
+  .note {
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin: 14px 0;
+    font-size: 15px;
+    border: 1px solid;
+  }
+  .note strong { display: block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+  .note.warn { background: var(--warn-soft); border-color: var(--warn-line); color: var(--warn-text); }
+  .note.warn strong { color: var(--warn); }
+  .note.ok { background: var(--ok-soft); border-color: var(--ok-line); color: var(--ok-text); }
+  .note.ok strong { color: var(--ok); }
+  .note.guess { background: var(--guess-soft); border-color: var(--guess-line); color: var(--guess-text); }
+  .note.guess strong { color: var(--guess); }
+
+  /* table */
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin: 12px 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); background: var(--th-bg); }
+  tr:last-child td { border-bottom: 0; }
+  td code { font-size: 13px; }
+
+  /* checklist */
+  ul.check { list-style: none; padding: 0; }
+  ul.check li { padding: 8px 0 8px 32px; position: relative; border-bottom: 1px dashed var(--line); }
+  ul.check li:last-child { border-bottom: 0; }
+  ul.check li::before {
+    content: ""; position: absolute; left: 2px; top: 11px;
+    width: 16px; height: 16px; border: 1.5px solid var(--ink-3); border-radius: 4px;
+  }
+  .expect { color: var(--ink-3); font-size: 14px; }
+
+  .tw { overflow-x: auto; }
+  .body a { color: var(--accent); }
+  /* status tags */
+  .tag { display: inline-block; font: 600 11px/1 var(--mono); letter-spacing: .04em; padding: 4px 7px; border-radius: 5px; white-space: nowrap; }
+  .tag.now { background: var(--ok-soft); color: var(--ok); }
+  .tag.later { background: var(--chip); color: var(--ink-3); }
+  .tag.decide { background: var(--warn-soft); color: var(--warn); }
+
+  footer { border-top: 1px solid var(--line); padding-top: 20px; color: var(--ink-3); font-size: 14px; }
+
+  @media (max-width: 720px) {
+    h1 { font-size: 30px; }
+    .flow { grid-template-columns: 1fr; }
+    .flow li:not(:last-child)::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -12px; transform: translateX(-50%); }
+    nav.toc ol { columns: 1; }
+    .body { padding-left: 0; }
+  }
+  /* side navigation */
+  .sidenav {
+    position: fixed; top: 0; left: 0; bottom: 0; z-index: 10;
+    width: 248px; padding: 24px 14px; overflow-y: auto;
+    background: var(--card); border-right: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .sidenav .sn-title { font: 600 12px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 0 6px 12px; }
+  .sn-mode { display: flex; gap: 4px; padding: 3px; margin: 0 0 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+  .sn-mode button {
+    flex: 1; font: 600 12.5px var(--sans); color: var(--ink-2); background: none;
+    border: 0; border-radius: 6px; padding: 6px 8px; cursor: pointer;
+  }
+  /* pressed state follows the html attributes set in <head>, so it is right on the first paint */
+  html[data-nav-mode="scroll"] .sn-mode button[data-mode="scroll"],
+  html[data-nav-mode="focus"] .sn-mode button[data-mode="focus"] { background: var(--accent-soft); color: var(--accent); }
+  .sn-font-label { font: 600 11px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 0 6px 8px; }
+  .sn-font { display: flex; gap: 4px; padding: 3px; margin: 0 0 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+  .sn-font button {
+    flex: 1; font-size: 12.5px; font-weight: 600; color: var(--ink-2); background: none;
+    border: 0; border-radius: 6px; padding: 6px 6px; cursor: pointer;
+  }
+  .sn-font button[data-font="serif"] { font-family: "Quattrocento", Georgia, serif; font-size: 13.5px; }
+  .sn-font button[data-font="quattro"] { font-family: "iA Writer Quattro S", "iA Writer Quattro V", "iA Writer Quattro", ui-monospace, Menlo, monospace; }
+  .sn-font button[data-font="sans"] { font-family: "Inter", -apple-system, system-ui, sans-serif; }
+  html[data-font="serif"] .sn-font button[data-font="serif"],
+  html[data-font="quattro"] .sn-font button[data-font="quattro"],
+  html[data-font="sans"] .sn-font button[data-font="sans"] { background: var(--accent-soft); color: var(--accent); }
+  .sn-tabs { list-style: none; margin: 0; padding: 0; }
+  .sn-tabs li { margin: 0; }
+  .sn-tabs a {
+    display: flex; gap: 8px; align-items: baseline;
+    padding: 7px 8px; border-radius: 7px; border: 1px solid transparent;
+    color: var(--ink-2); text-decoration: none; line-height: 1.35;
+  }
+  .sn-tabs a:hover { color: var(--ink); background: var(--chip); }
+  .sn-tabs a.active { color: var(--ink); background: var(--accent-soft); border-color: var(--line); }
+  .sn-tabs .n { flex: none; width: 18px; font: 600 12.5px var(--mono); color: var(--accent); }
+  .sn-tabs .sn-all { display: none; }
+  html[data-nav-mode="focus"] .sn-tabs .sn-all { display: block; }
+  .sn-hint { margin: 14px 8px 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.45; }
+  body.focus-mode.focusing section:not(.shown) { display: none; }
+  @media (min-width: 1100px) {
+    body { padding-left: 248px; }
+  }
+  @media (max-width: 1099px) {
+    .sidenav {
+      position: sticky; bottom: auto; width: auto;
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 12px; overflow: visible;
+      border-right: 0; border-bottom: 1px solid var(--line);
+    }
+    .sidenav .sn-title, .sn-hint, .sn-font-label { display: none; }
+    .sn-mode, .sn-font { flex: none; margin: 0; }
+    .sn-font button { padding: 6px 8px; }
+    .sn-mode button { padding: 6px 9px; }
+    .sn-tabs {
+      display: flex; gap: 4px; overflow-x: auto; flex: 1; min-width: 0;
+      scrollbar-width: thin; -webkit-overflow-scrolling: touch;
+    }
+    .sn-tabs a { white-space: nowrap; padding: 6px 10px; }
+    section { scroll-margin-top: 72px; }
+  }
+  @media (max-width: 520px) {
+    .sidenav { flex-direction: column; align-items: stretch; gap: 6px; }
+    .sn-tabs .t { display: none; }
+    .sn-tabs .n { width: auto; }
+    .sn-tabs .sn-all .t { display: inline; }
+    section { scroll-margin-top: 104px; }
+  }
+
+  /* "Page refreshed" toast: fixed, so it never moves the layout */
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; z-index: 20;
+    transform: translate(-50%, 8px);
+    padding: 8px 14px; border-radius: 8px;
+    background: var(--card); color: var(--ink-2);
+    border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.35);
+    font: 500 13px/1.3 var(--sans); white-space: nowrap;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity .25s ease, transform .25s ease, visibility 0s linear .25s;
+  }
+  .toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .25s ease, transform .25s ease, visibility 0s; }
+  @media (min-width: 1100px) { .toast { left: calc(50% + 124px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .toast, .toast.show { transition: none; transform: translate(-50%, 0); }
+  }
+
+  @media print {
+    .toast { display: none !important; }
+    .sidenav { display: none !important; }
+    body { padding-left: 0 !important; }
+    body.focus-mode.focusing section:not(.shown) { display: block; }
+    :root {
+      color-scheme: light;
+      --ink: #1c1b19; --ink-2: #4a4843; --ink-3: #7a776f;
+      --paper: #ffffff; --card: #ffffff; --line: #e4e0d7;
+      --accent: #b4532a; --accent-ink: #ffffff; --accent-soft: #f6e7de;
+      --ok: #2f6b3f; --ok-soft: #e3efe5; --ok-line: #c4dcc9; --ok-text: #1f3d27;
+      --warn: #8a5a00; --warn-soft: #fbf0d6; --warn-line: #ecd9a6; --warn-text: #4d3a0a;
+      --guess: #5a4a8a; --guess-soft: #f1eef8; --guess-line: #d9d2ea; --guess-text: #322a4a;
+      --chip: #efebe3; --th-bg: #f4f1ea;
+      --code-bg: #1f1e1c; --code-ink: #eae6dc; --code-line: #1f1e1c; --code-comment: #9a958a;
+    }
+    html, body { background: #fff; }
+    html { color-scheme: light; color: #1c1b19; }
+    pre { white-space: pre-wrap; }
+    section { break-inside: avoid-page; }
+  }
+</style>
+</head>
+<body>
+<nav class="sidenav" aria-label="Sections">
+  <p class="sn-title">Sections</p>
+  <div class="sn-mode" role="group" aria-label="Tab behaviour">
+    <button type="button" data-mode="scroll" aria-pressed="true" title="Click a tab to scroll to it">Scroll</button>
+    <button type="button" data-mode="focus" aria-pressed="false" title="Click a tab to show only that section">Focus</button>
+  </div>
+  <p class="sn-font-label">Font</p>
+  <div class="sn-font" role="group" aria-label="Reading font">
+    <button type="button" data-font="serif" aria-pressed="true" title="Quattrocento (serif)">Serif</button>
+    <button type="button" data-font="quattro" aria-pressed="false" title="iA Writer Quattro (falls back to monospace if not installed)">Quattro</button>
+    <button type="button" data-font="sans" aria-pressed="false" title="Inter (plain sans-serif)">Sans</button>
+  </div>
+  <ul class="sn-tabs">
+    <li class="sn-all"><a href="#top" data-all><span class="n">·</span><span class="t">All sections</span></a></li>
+    <li><a href="#s1"><span class="n">1</span><span class="t">What it does</span></a></li>
+    <li><a href="#s2"><span class="n">2</span><span class="t">The $5 plan</span></a></li>
+    <li><a href="#s3"><span class="n">3</span><span class="t">Where things are saved</span></a></li>
+    <li><a href="#s4"><span class="n">4</span><span class="t">A key for each site</span></a></li>
+    <li><a href="#s5"><span class="n">5</span><span class="t">Build it</span></a></li>
+    <li><a href="#s6"><span class="n">6</span><span class="t">Saving data and files</span></a></li>
+    <li><a href="#s7"><span class="n">7</span><span class="t">Speech</span></a></li>
+    <li><a href="#s8"><span class="n">8</span><span class="t">Use it from your pages</span></a></li>
+    <li><a href="#s9"><span class="n">9</span><span class="t">Order of work</span></a></li>
+  </ul>
+  <p class="sn-hint">Scroll: tabs jump down the page. Focus: tabs show one section at a time.</p>
+</nav>
+<div class="wrap" id="top">
+
+<header>
+  <p class="eyebrow">Build plan · Cloudflare Worker</p>
+  <h1>One Worker for all your pages</h1>
+  <p class="lede">A small backend, <code>backend1</code>, that saves data, keeps files and makes speech for CF7, HTML files on your Mac and Neocities. It fits the $5 plan.</p>
+
+  <ol class="flow" aria-label="Request flow">
+    <li><b>Your page</b>sends a request with its key</li>
+    <li><b>Worker</b>finds which site the key belongs to</li>
+    <li><b>Limits</b>checks what that site may use</li>
+    <li><b>Feature</b><code>/store</code>, <code>/kv</code>, <code>/files</code> or <code>/tts</code></li>
+    <li><b>Answer</b>from D1, KV, R2 or a speech company</li>
+  </ol>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <h2>Steps</h2>
+  <ol>
+    <li><a href="#s1"><span class="n">1</span>What it does</a></li>
+    <li><a href="#s2"><span class="n">2</span>The $5 plan</a></li>
+    <li><a href="#s3"><span class="n">3</span>Where things are saved</a></li>
+    <li><a href="#s4"><span class="n">4</span>A key for each site</a></li>
+    <li><a href="#s5"><span class="n">5</span>Build it</a></li>
+    <li><a href="#s6"><span class="n">6</span>Saving data and files</a></li>
+    <li><a href="#s7"><span class="n">7</span>Speech</a></li>
+    <li><a href="#s8"><span class="n">8</span>Use it from your pages</a></li>
+    <li><a href="#s9"><span class="n">9</span>Order of work</a></li>
+  </ol>
+</nav>
+
+<!-- 1 -->
+<section id="s1">
+  <div class="sec-head"><span class="num">1</span><h2>What it does</h2></div>
+  <div class="body">
+<p>One Worker that any of your pages can call. It saves small data, keeps files and makes speech. CF7, an HTML file on your Mac and a Neocities page can all use it, each with its own key.</p>
+<ul>
+<li><strong>Save data.</strong> A todo page saves “Buy milk” and finds it again on another computer.</li>
+<li><strong>Keep files.</strong> A page uploads <code>cat.jpg</code> and shows it later.</li>
+<li><strong>Make speech.</strong> A page sends an Urdu line and gets audio back. The same line is never paid for twice.</li>
+</ul>
+<div class="note ok"><strong>Can the $5 plan do this?</strong>Yes. Storage, files and the Worker all fit inside what Workers Paid includes. The speech companies (Gemini, Inworld, xAI) bill you separately.</div>
+<h3>Who owns the data</h3>
+<p>CF7 does. People sign in to CF7 with Google, through Shoo, and CF7 saves for them. <code>backend1</code> knows only that CF7 is calling. For example, Ada signs in and adds “Buy milk”. CF7 checks it’s Ada and saves it in her list. Step 8 has the code.</p>
+<div class="note guess"><strong>Where I guessed</strong>That comes from a voice call: “the user logs in CF7” and “CF7 is the owner technically”. You then wrote “shoo”, which I read as Shoo, cf6’s Google sign-in. For local files and Neocities, which have no sign-in, I assumed <b>only you</b> save. The name <code>backend1</code> is also my pick.</div>
+<h3>What changed from the first plan</h3>
+<div class="tw"><table><thead><tr><th>First plan</th><th>This plan</th></tr></thead><tbody><tr><td>Speech only. Storage held just the audio it made</td><td>Data and files come first, then speech</td></tr><tr><td>One password for every page</td><td>A key for each site, limited to what that site needs</td></tr><tr><td>A list of allowed addresses</td><td>Any address can call, but nothing works without a key</td></tr><tr><td>A retired voice model gave error 400</td><td>It gives 410, as the plan had promised</td></tr><tr><td>Nested settings were left out of the saved-audio name, so two requests could share a file</td><td>The name covers every setting</td></tr></tbody></table></div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section id="s2">
+  <div class="sec-head"><span class="num">2</span><h2>The $5 plan</h2></div>
+  <div class="body">
+<p>These are Cloudflare’s prices as of December 19, 2026. The included amounts are shared by every Worker in your account, cf6 and CF7 included.</p>
+<div class="tw"><table><thead><tr><th>What</th><th>Included each month</th><th>After that</th></tr></thead><tbody><tr><td>Requests</td><td>10 million</td><td>$0.30 per million</td></tr><tr><td>Working time (CPU)</td><td>30 million milliseconds</td><td>$0.02 per million</td></tr><tr><td>D1, reading</td><td>25 billion rows</td><td>$0.001 per million</td></tr><tr><td>D1, writing</td><td>50 million rows</td><td>$1.00 per million</td></tr><tr><td>D1, space</td><td>5 GB</td><td>$0.75 per GB a month</td></tr><tr><td>KV, reading</td><td>10 million</td><td>$0.50 per million</td></tr><tr><td>KV, saving, deleting and listing</td><td>1 million of each</td><td>$5.00 per million</td></tr><tr><td>KV, space</td><td>1 GB</td><td>$0.50 per GB a month</td></tr><tr><td>R2, space</td><td>10 GB</td><td>$0.0185 per GB a month</td></tr><tr><td>R2, saving and listing</td><td>1 million</td><td>$4.50 per million</td></tr><tr><td>R2, reading</td><td>10 million</td><td>$0.36 per million</td></tr><tr><td>R2, downloads</td><td>No charge</td><td>No charge</td></tr></tbody></table></div>
+<p><strong>For example,</strong> 1,000 saves and 10,000 page loads every day is about 330,000 requests a month, or 3% of what’s included. Waiting for a speech company to answer doesn’t count as working time.</p>
+<p><strong>Sizes to know.</strong> One D1 row holds up to 2 MB and one database up to 10 GB. An upload can be up to 100 MB on Cloudflare’s Free and Pro site plans, so this plan stops at 25 MB.</p>
+<div class="note warn"><strong>$5 is a minimum, not a cap</strong>Past the included amounts, Cloudflare keeps going and bills you. Set a usage alert in the dashboard. Speech is the likelier surprise, so each site also gets a daily limit (step 7).</div>
+<p>Sources: <a href="https://developers.cloudflare.com/workers/platform/pricing/">Workers prices</a>, <a href="https://developers.cloudflare.com/d1/platform/pricing/">D1 prices</a>, <a href="https://developers.cloudflare.com/kv/platform/pricing/">KV prices</a>, <a href="https://developers.cloudflare.com/r2/pricing/">R2 prices</a>, <a href="https://developers.cloudflare.com/workers/platform/limits/">Worker limits</a>, <a href="https://developers.cloudflare.com/d1/platform/limits/">D1 limits</a>.</p>
+  </div>
+</section>
+
+<!-- 3 -->
+<section id="s3">
+  <div class="sec-head"><span class="num">3</span><h2>Where things are saved</h2></div>
+  <div class="body">
+<div class="tw"><table><thead><tr><th>What</th><th>Where</th><th>Example</th></tr></thead><tbody><tr><td>Small data</td><td>D1, a database</td><td>A todo, a note, a score</td></tr><tr><td>Copies and temporary values</td><td>KV, under <code>&lt;site&gt;/</code></td><td>Today’s weather, kept for an hour</td></tr><tr><td>Uploaded files</td><td>R2, under <code>files/&lt;site&gt;/</code></td><td><code>files/cf7/cat.jpg</code></td></tr><tr><td>Speech it made</td><td>R2, under <code>made/tts/</code></td><td>The audio for آپ کیسے ہیں؟</td></tr><tr><td>Sites and their keys</td><td>D1, as a hash of each key</td><td><code>cf7</code> may use store, kv, files and tts</td></tr><tr><td>Speech used today</td><td>D1</td><td><code>cf7</code>, 1,240 characters</td></tr></tbody></table></div>
+<p>Every row and file carries the name of its site. The Worker takes that name from the key, never from the page, so a page can’t ask for another site’s data.</p>
+<h3>When to use KV instead of D1</h3>
+<p>KV is quick to read all over the world and can delete things by itself after a set time. But it can’t refuse an old edit, and a change can take a minute or more to show up elsewhere. So use this rule: <strong>if losing it would matter, put it in D1.</strong></p>
+<div class="tw"><table><thead><tr><th>Use D1 for</th><th>Use KV for</th></tr></thead><tbody><tr><td>Todos, notes and scores</td><td>The weather, fetched once an hour and reused</td></tr><tr><td>Anything two tabs or people might edit</td><td>A “new feature” banner that everyone reads</td></tr><tr><td>Anything you’d want to get back</td><td>A code that should stop working in ten minutes</td></tr></tbody></table></div>
+<h3>No Drizzle for now</h3>
+<p>Drizzle helps when many linked tables keep changing. <code>backend1</code> has three small ones, so plain SQL is enough. CF7 can add Drizzle for its own tables if they grow.</p>
+<p class="label">schema.sql</p>
+<pre><code class="language-sql">CREATE TABLE sites (
+  id       TEXT PRIMARY KEY,           -- "cf7", "local", "neocities"
+  key_hash TEXT NOT NULL UNIQUE,       -- SHA-256 of its key, never the key
+  can      TEXT NOT NULL               -- '["store","kv","files","tts"]'
+);
+CREATE TABLE items (
+  site TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL,
+  data TEXT NOT NULL,                  -- the row itself, as JSON
+  version INTEGER NOT NULL,            -- goes up by one on every save
+  PRIMARY KEY (site, collection, id)
+);
+CREATE TABLE usage (                   -- AI characters used, per site and day
+  site TEXT NOT NULL, day TEXT NOT NULL, units INTEGER NOT NULL,
+  PRIMARY KEY (site, day)
+);</code></pre>
+  </div>
+</section>
+
+<!-- 4 -->
+<section id="s4">
+  <div class="sec-head"><span class="num">4</span><h2>A key for each site</h2></div>
+  <div class="body">
+<p>The page sends its key with every request. The Worker looks up the key, learns which site it belongs to and checks what that site may use.</p>
+<div class="tw"><table><thead><tr><th>Site</th><th>Key may use</th></tr></thead><tbody><tr><td><code>cf7</code></td><td>store, kv, files, tts</td></tr><tr><td><code>local</code>, for HTML files on your Mac</td><td>store, kv, files, tts</td></tr><tr><td><code>neocities</code></td><td>store</td></tr></tbody></table></div>
+<ul>
+<li><strong>If a key leaks,</strong> only that site’s data is at risk. Delete its row in <code>sites</code> to switch it off. The data stays, and a new key brings it back.</li>
+<li><strong>D1 keeps only a hash.</strong> Someone who reads the table still can’t use the keys. Copy each key into your password manager when you make it.</li>
+<li><strong>CF7’s key stays in CF7’s Worker,</strong> as a secret. Its pages never see it, because anyone holding it could read everyone’s data.</li>
+<li><strong>Never write a key into an HTML file.</strong> Your own pages ask once and keep it in that browser.</li>
+</ul>
+<p class="label">add-site.mjs, makes a key and the line to save it</p>
+<pre><code class="language-javascript">// node add-site.mjs cf7 store,kv,files,tts
+import { createHash, randomBytes } from "node:crypto";
+const [id, can] = process.argv.slice(2);
+if (!/^[a-z0-9-]+$/.test(id ?? "") || !/^[a-z,]+$/.test(can ?? ""))
+  throw new Error("Use: node add-site.mjs cf7 store,kv,files,tts");
+const key = `${id}_${randomBytes(24).toString("base64url")}`;
+const hash = createHash("sha256").update(key).digest("hex");
+console.log("Key, shown once:", key);
+console.log(`INSERT INTO sites VALUES ('${id}', '${hash}', '${JSON.stringify(can.split(","))}');`);</code></pre>
+<h3>Why any address may call</h3>
+<p>A file opened from your Mac has no real address. Browsers report it as <code>null</code>, the same as many other pages, so an address list can’t tell yours apart. A script can also fake an address. The key is the lock. No cookies are used, so another website can’t borrow your sign-in.</p>
+<div class="note warn"><strong>Local files may share saved keys</strong>Some browsers let every HTML file on your Mac read the same saved storage. Only open files you trust, and give <code>local</code> its own key so it can’t touch CF7’s data.</div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section id="s5">
+  <div class="sec-head"><span class="num">5</span><h2>Build it</h2></div>
+  <div class="body">
+<ol class="steps">
+<li>Make the project in its own folder, outside cf6, and pick the “Hello World” Worker in JavaScript.<pre><code class="language-bash">npm create cloudflare@latest backend1</code></pre></li>
+<li>Make the database, the KV store and the file bucket. Paste the first two’s ids into <code>wrangler.toml</code>.<pre><code class="language-bash">npx wrangler d1 create backend1
+npx wrangler kv namespace create backend1-kv
+npx wrangler r2 bucket create backend1-files</code></pre></li>
+<li>Create the tables.<pre><code class="language-bash">npx wrangler d1 execute backend1 --remote --file=schema.sql</code></pre></li>
+<li>Make a key, then run the line it prints.<pre><code class="language-bash">node add-site.mjs cf7 store,kv,files,tts
+npx wrangler d1 execute backend1 --remote --command "PASTE THE INSERT LINE HERE"</code></pre></li>
+</ol>
+<pre><code class="language-text">backend1/
+├── src/
+│   ├── index.js        # checks the key, then picks the feature
+│   ├── shared.js       # errors, names, finding the site
+│   ├── store.js        # /store, small data in D1
+│   ├── kv.js           # /kv, copies and temporary values
+│   ├── files.js        # /files, uploads in R2
+│   ├── tts.js          # /tts, speech (stage 4)
+│   ├── registry.js     # speech companies and models
+│   └── providers/      # one file per company
+├── schema.sql
+├── add-site.mjs
+├── wrangler.toml
+└── .dev.vars           # keys for local runs, never in git</code></pre>
+<p class="label">wrangler.toml</p>
+<pre><code class="language-toml">name = "backend1"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "backend1"
+database_id = "PASTE_THE_ID_FROM_d1_create"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "PASTE_THE_ID_FROM_kv_namespace_create"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "backend1-files"
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 600, period = 60 }   # per site
+
+[vars]
+DEFAULT_TTS = "gemini"
+DAILY_CHARACTERS = "20000"              # per site</code></pre>
+<p class="label">src/index.js</p>
+<pre><code class="language-javascript">import { Problem, json, siteFor } from "./shared.js";
+import { store } from "./store.js";
+import { kv } from "./kv.js";
+import { files } from "./files.js";
+import { tts } from "./tts.js";
+
+// One line per feature. A site may use only the ones in its "can" list.
+const ROUTES = { store, kv, files, tts };
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",   // the key decides, not the address (step 4)
+  "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+  "Access-Control-Expose-Headers": "X-Cache",
+  "Access-Control-Max-Age": "86400",
+};
+
+async function answer(req, env) {
+  const site = await siteFor(req, env);
+  if (!site) throw new Problem(401, "Wrong or missing key");
+  const { success } = await env.LIMIT.limit({ key: site.id });
+  if (!success) throw new Problem(429, "Too many requests. Wait a minute");
+
+  const [name, ...rest] = new URL(req.url).pathname.split("/").slice(1);
+  if (!Object.hasOwn(ROUTES, name)) throw new Problem(404, "No such feature");
+  if (!site.can.includes(name)) throw new Problem(403, "This key can't use " + name);
+  return ROUTES[name](req, env, site, rest);
+}
+
+export default {
+  async fetch(req, env) {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    let res;
+    try {
+      res = await answer(req, env);
+    } catch (e) {
+      if (!(e instanceof Problem)) console.error(e);
+      res = e instanceof Problem
+        ? json({ error: e.message }, e.status)
+        : json({ error: "Something went wrong" }, 500);
+    }
+    for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
+    return res;
+  },
+};</code></pre>
+<p class="label">src/shared.js</p>
+<pre><code class="language-javascript">export class Problem extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+export const json = (body, status = 200) =&gt; Response.json(body, { status });
+
+// Names in addresses: letters, digits, dot, dash and underscore.
+export function checkName(name) {
+  if (!/^[\w.-]{1,100}$/.test(name ?? "")) throw new Problem(400, "Bad name");
+  return name;
+}
+export async function readJson(req) {
+  try { return await req.json(); } catch { throw new Problem(400, "Not JSON"); }
+}
+export async function sha256(text) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(hash)].map((b) =&gt; b.toString(16).padStart(2, "0")).join("");
+}
+
+// Which site is calling? The key is looked up by its hash, so D1 never holds a usable key.
+export async function siteFor(req, env) {
+  const key = /^Bearer (.+)$/.exec(req.headers.get("Authorization") ?? "")?.[1];
+  if (!key) return null;
+  const row = await env.DB.prepare("SELECT id, can FROM sites WHERE key_hash = ?")
+    .bind(await sha256(key)).first();
+  return row &amp;&amp; { id: row.id, can: JSON.parse(row.can) };
+}</code></pre>
+<div class="note ok"><strong>This code has been run</strong>Everything except the real speech companies was tested on December 19, 2026 in Cloudflare’s runtime on your Mac, in memory. Nothing was deployed.</div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section id="s6">
+  <div class="sec-head"><span class="num">6</span><h2>Saving data and files</h2></div>
+  <div class="body">
+<div class="tw"><table><thead><tr><th>Request</th><th>What it does</th></tr></thead><tbody><tr><td><code>GET /store/todos</code></td><td>Lists todos, 200 at a time</td></tr><tr><td><code>GET /store/todos/milk</code></td><td>Reads one</td></tr><tr><td><code>PUT /store/todos/milk</code></td><td>Saves one</td></tr><tr><td><code>DELETE /store/todos/milk</code></td><td>Deletes one</td></tr><tr><td><code>PUT /kv/weather</code></td><td>Keeps a value, for a set number of seconds if you like</td></tr><tr><td><code>GET</code> or <code>DELETE /kv/weather</code></td><td>Reads or deletes it</td></tr><tr><td><code>GET /files</code></td><td>Lists files</td></tr><tr><td><code>GET</code>, <code>PUT</code> or <code>DELETE /files/cat.jpg</code></td><td>Reads, saves or deletes a file</td></tr></tbody></table></div>
+<h3>Two tabs can’t overwrite each other</h3>
+<p>Each row has a version number. Say two tabs both open “Buy milk” at version 1. The first tab saves it, making version 2. When the second tab tries to save version 1, the Worker answers 409 and changes nothing. That page should load the row again and let you decide.</p>
+<p>Files and KV have no version. Uploading <code>cat.jpg</code> again replaces the old one.</p>
+<p class="label">src/store.js</p>
+<pre><code class="language-javascript">import { Problem, json, checkName, readJson } from "./shared.js";
+
+const PAGE = 200;
+
+export async function store(req, env, site, [collection, id]) {
+  checkName(collection);
+  const here = [site.id, collection];   // always the caller's own site
+
+  if (req.method === "GET" &amp;&amp; id === undefined) {
+    const after = new URL(req.url).searchParams.get("after") ?? "";
+    const { results } = await env.DB.prepare(
+      `SELECT id, data, version FROM items
+       WHERE site = ? AND collection = ? AND id &gt; ? ORDER BY id LIMIT ?`,
+    ).bind(...here, after, PAGE + 1).all();
+    const rows = results.slice(0, PAGE).map((r) =&gt; ({ ...r, data: JSON.parse(r.data) }));
+    return json({ rows, next: results.length &gt; PAGE ? rows.at(-1).id : null });
+  }
+
+  checkName(id);
+  if (req.method === "GET") {
+    const row = await env.DB.prepare(
+      "SELECT data, version FROM items WHERE site = ? AND collection = ? AND id = ?",
+    ).bind(...here, id).first();
+    if (!row) throw new Problem(404, "Not found");
+    return json({ id, data: JSON.parse(row.data), version: row.version });
+  }
+
+  if (req.method === "PUT") {
+    const { data, version = 0 } = (await readJson(req)) ?? {};
+    const text = JSON.stringify(data);
+    if (text === undefined || !Number.isInteger(version)) throw new Problem(400, "Send data and version");
+    if (text.length &gt; 500_000) throw new Problem(413, "Too big. Use files instead");
+    // Version 0 means "new". Otherwise it must still be the version the page last read.
+    const saved = version === 0
+      ? await env.DB.prepare(
+          `INSERT INTO items (site, collection, id, data, version) VALUES (?, ?, ?, ?, 1)
+           ON CONFLICT DO NOTHING RETURNING version`,
+        ).bind(...here, id, text).first()
+      : await env.DB.prepare(
+          `UPDATE items SET data = ?, version = version + 1
+           WHERE site = ? AND collection = ? AND id = ? AND version = ? RETURNING version`,
+        ).bind(text, ...here, id, version).first();
+    if (!saved) throw new Problem(409, "Changed somewhere else. Load it again first");
+    return json({ id, version: saved.version });
+  }
+
+  if (req.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM items WHERE site = ? AND collection = ? AND id = ?")
+      .bind(...here, id).run();
+    return json({ deleted: id });
+  }
+  throw new Problem(405, "Use GET, PUT or DELETE");
+}</code></pre>
+<p class="label">src/kv.js</p>
+<pre><code class="language-javascript">import { Problem, json, checkName, readJson } from "./shared.js";
+
+// For copies and temporary values. The last save wins, and other places may see it a minute late.
+export async function kv(req, env, site, [name]) {
+  const folder = site.id + "/";
+  if (req.method === "GET" &amp;&amp; name === undefined) {
+    const cursor = new URL(req.url).searchParams.get("after") ?? undefined;
+    const list = await env.KV.list({ prefix: folder, cursor });
+    return json({
+      names: list.keys.map((k) =&gt; k.name.slice(folder.length)),
+      next: list.list_complete ? null : list.cursor,
+    });
+  }
+  const key = folder + checkName(name);
+
+  if (req.method === "GET") {
+    const text = await env.KV.get(key);
+    if (text === null) throw new Problem(404, "Not found");
+    return json({ name, data: JSON.parse(text) });
+  }
+  if (req.method === "PUT") {
+    const { data, seconds } = (await readJson(req)) ?? {};
+    const text = JSON.stringify(data);
+    if (text === undefined) throw new Problem(400, "Send data");
+    if (text.length &gt; 500_000) throw new Problem(413, "Too big. Use files instead");
+    if (seconds !== undefined &amp;&amp; !(Number.isInteger(seconds) &amp;&amp; seconds &gt;= 60))
+      throw new Problem(400, "seconds must be 60 or more");
+    // With seconds, KV deletes it by itself afterwards. Without, it stays.
+    await env.KV.put(key, text, seconds ? { expirationTtl: seconds } : undefined);
+    return json({ name, seconds: seconds ?? null });
+  }
+  if (req.method === "DELETE") {
+    await env.KV.delete(key);
+    return json({ deleted: name });
+  }
+  throw new Problem(405, "Use GET, PUT or DELETE");
+}</code></pre>
+<p class="label">src/files.js</p>
+<pre><code class="language-javascript">import { Problem, json, checkName } from "./shared.js";
+
+const MAX = 25 * 1024 * 1024;   // 25 MB
+
+export async function files(req, env, site, [name]) {
+  const folder = `files/${site.id}/`;
+  if (req.method === "GET" &amp;&amp; name === undefined) {
+    const cursor = new URL(req.url).searchParams.get("after") ?? undefined;
+    const list = await env.FILES.list({ prefix: folder, cursor });
+    return json({
+      files: list.objects.map((o) =&gt; ({ name: o.key.slice(folder.length), size: o.size })),
+      next: list.truncated ? list.cursor : null,
+    });
+  }
+  const key = folder + checkName(name);
+
+  if (req.method === "GET") {
+    const file = await env.FILES.get(key);
+    if (!file) throw new Problem(404, "Not found");
+    return new Response(file.body, {
+      headers: {
+        "Content-Type": file.httpMetadata?.contentType ?? "application/octet-stream",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox",   // an uploaded page can't run as ours
+      },
+    });
+  }
+  if (req.method === "PUT") {
+    const size = Number(req.headers.get("Content-Length") ?? NaN);
+    if (!(size &gt; 0)) throw new Problem(411, "Send a file");
+    if (size &gt; MAX) throw new Problem(413, "25 MB at most");
+    const type = req.headers.get("Content-Type") ?? "application/octet-stream";
+    await env.FILES.put(key, req.body, { httpMetadata: { contentType: type } });
+    return json({ name, size });
+  }
+  if (req.method === "DELETE") {
+    await env.FILES.delete(key);
+    return json({ deleted: name });
+  }
+  throw new Problem(405, "Use GET, PUT or DELETE");
+}</code></pre>
+  </div>
+</section>
+
+<!-- 7 -->
+<section id="s7">
+  <div class="sec-head"><span class="num">7</span><h2>Speech</h2></div>
+  <div class="body">
+<p>This is the first plan’s idea, moved in beside storage. The company keys stay in the Worker:</p>
+<pre><code class="language-bash">npx wrangler secret put GEMINI_API_KEY</code></pre>
+<ol class="steps">
+<li>The page sends text, a language and, if it wants, a voice and a company.</li>
+<li>If that exact line was made before, the saved audio comes back at no cost.</li>
+<li>If not, the characters are added to the site’s count for the day. Past 20,000, the Worker stops and says so.</li>
+<li>The company makes the audio, and the Worker saves it for next time.</li>
+</ol>
+<div class="tw"><table><thead><tr><th>Company</th><th><code>provider</code></th><th>Check first</th></tr></thead><tbody><tr><td>Google Gemini</td><td><code>gemini</code></td><td>It returned raw sound in the first plan’s notes, so it may need a WAV header</td></tr><tr><td>Inworld</td><td><code>inworld</code></td><td>Whether its voices speak Urdu</td></tr><tr><td>xAI</td><td><code>xai</code></td><td>The current address and voice names</td></tr></tbody></table></div>
+<p>Send the same Urdu line to all three and choose the default by ear. Copy model names from each company’s current docs. The ones here are placeholders.</p>
+<p class="label">src/tts.js</p>
+<pre><code class="language-javascript">import { Problem, readJson, sha256 } from "./shared.js";
+import { REGISTRY } from "./registry.js";
+
+function pick(feature, provider, model) {
+  const rows = REGISTRY.filter((r) =&gt;
+    r.feature === feature &amp;&amp; r.provider === provider &amp;&amp; (!model || r.model === model));
+  if (!rows.length) throw new Problem(400, "Unknown provider or model");
+  const active = rows.filter((r) =&gt; r.status === "active").sort((a, b) =&gt; b.version - a.version);
+  if (!active.length) throw new Problem(410, "That one is retired");
+  return active[0];
+}
+
+// Counts the characters first, so a day's limit can't be passed, even by two calls at once.
+async function spend(env, site, units) {
+  const day = new Date().toISOString().slice(0, 10);
+  const ok = await env.DB.prepare(
+    `INSERT INTO usage (site, day, units) VALUES (?1, ?2, ?3)
+     ON CONFLICT (site, day) DO UPDATE SET units = units + ?3 WHERE units + ?3 &lt;= ?4
+     RETURNING units`,
+  ).bind(site.id, day, units, Number(env.DAILY_CHARACTERS)).first();
+  if (!ok) throw new Problem(429, "Today's speech limit is used up");
+}
+
+export async function tts(req, env, site) {
+  if (req.method !== "POST") throw new Problem(405, "Use POST");
+  const body = (await readJson(req)) ?? {};
+  const { lang = "ur", voice = "default", provider = env.DEFAULT_TTS, model } = body;
+  const text = typeof body.text === "string" ? body.text.trim() : "";
+  if (!text || text.length &gt; 2000) throw new Problem(400, "Send 1 to 2,000 characters");
+
+  const entry = pick("tts", provider, model);
+  // A list, not an object: its order is fixed, and nothing can be left out of the key.
+  const hash = await sha256(JSON.stringify([lang, voice, text]));
+  const key = `made/tts/${entry.provider}/${entry.model}/v${entry.version}/${hash}`;
+
+  const hit = await env.FILES.get(key);
+  if (hit) return audio(hit.body, hit.httpMetadata?.contentType, "HIT");
+
+  await spend(env, site, text.length);
+  const { bytes, type } = await entry.call({ text, lang, voice }, env[entry.secret]);
+  await env.FILES.put(key, bytes, { httpMetadata: { contentType: type } });
+  return audio(bytes, type, "MISS");
+}
+
+const audio = (body, type, cache) =&gt;
+  new Response(body, { headers: { "Content-Type": type ?? "audio/wav", "X-Cache": cache } });</code></pre>
+<p class="label">src/registry.js</p>
+<pre><code class="language-javascript">// Filled in from each provider's current docs when it is built.
+// A call gets ({ text, lang, voice }, key) and returns { bytes, type }.
+import { geminiTts } from "./providers/gemini.js";
+
+export const REGISTRY = [
+  { feature: "tts", provider: "gemini", model: "GEMINI_TTS_MODEL_ID", version: 1,
+    secret: "GEMINI_API_KEY", status: "active", call: geminiTts },
+  // { feature: "tts", provider: "inworld", ... }, { feature: "tts", provider: "xai", ... }
+];</code></pre>
+  </div>
+</section>
+
+<!-- 8 -->
+<section id="s8">
+  <div class="sec-head"><span class="num">8</span><h2>Use it from your pages</h2></div>
+  <div class="body">
+<h3>CF7, where people sign in</h3>
+<p>CF7’s page talks only to CF7. CF7’s Worker checks who is signed in, adds that person to the list’s name and calls <code>backend1</code> over a service binding, Cloudflare’s private link between two Workers.</p>
+<p class="label">In CF7’s Worker</p>
+<pre><code class="language-javascript">// CF7's page asks CF7 for /api/store/todos/milk. CF7 checks who is signed in, then calls this.
+// "person" comes from CF7's own sign-in, never from the page.
+export async function savedFor(person, req, env) {
+  const url = new URL(req.url);
+  const [collection, id] = url.pathname.split("/").slice(3);
+  if (!/^[a-z0-9]+$/i.test(person.id) || !/^\w+$/.test(collection ?? ""))
+    return Response.json({ error: "Bad name" }, { status: 400 });
+
+  // Ada (p1) and Ben (p2) each get their own list: p1.todos and p2.todos
+  const path = `/store/${person.id}.${collection}` + (id === undefined ? "" : "/" + id);
+  return env.BACKEND1.fetch("https://backend1" + path + url.search, {
+    method: req.method,
+    headers: {
+      Authorization: "Bearer " + env.BACKEND1_KEY,
+      "Content-Type": "application/json",
+    },
+    body: req.method === "PUT" ? await req.text() : undefined,
+  });
+}</code></pre>
+<pre><code class="language-bash">npx wrangler secret put BACKEND1_KEY     # run in CF7’s folder, then paste the cf7 key</code></pre>
+<pre><code class="language-toml"># in CF7's wrangler.toml
+[[services]]
+binding = "BACKEND1"
+service = "backend1"</code></pre>
+<p>CF7 must also set its own limits for each person. <code>backend1</code> counts all of CF7 as one site, so without them one busy person could use up everyone’s speech for the day.</p>
+<h3>Signing in with Shoo</h3>
+<p><a href="https://shoo.dev">Shoo</a> gives CF7 a “Continue with Google” button without a Google project of your own. It needs no account or key. cf6 already uses it, so CF7 can copy <code>cloudflare/worker/access/ways/shoo.ts</code> from there.</p>
+<ol class="steps">
+<li>Ada presses “Continue with Google” on CF7. CF7 sends her to Shoo, which asks Google who she is.</li>
+<li>Shoo sends her back to <code>/shoo/callback</code> on CF7. CF7’s Worker checks the signed answer and gets her verified email.</li>
+<li>CF7 finds her in its own <code>people</code> table, or adds her with a new random id such as <code>p7k2m9</code>.</li>
+<li>CF7 keeps her signed in with a cookie that pages can’t read. Her id goes into <code>savedFor</code>, the code above.</li>
+</ol>
+<ul>
+<li><strong>Save under CF7’s own id,</strong> not her email or Shoo’s id. Emails can change, and Shoo’s id is made for one site address, so moving CF7 to a new address could lose track of her todos.</li>
+<li><strong>Keep Shoo in one file.</strong> cf6’s notes call it a beta service. If it ever closes, only that file needs replacing.</li>
+<li><strong><code>backend1</code> never sees Shoo.</strong> It still trusts only CF7’s key.</li>
+</ul>
+<div class="note warn"><strong>Decide who may join</strong>cf6 lets in only the addresses on a list. If CF7 lets in anyone with a Google account, strangers can use your storage and speech. Start with a list, and open it up once each person has a limit.</div>
+<h3>Your own pages, where only you save</h3>
+<p>These few lines work in any HTML page:</p>
+<p class="label">In the page’s script</p>
+<pre><code class="language-javascript">const API = "https://backend1.YOUR_SUBDOMAIN.workers.dev";
+
+function key() {
+  let k = localStorage.getItem("backend1-key");
+  if (!k &amp;&amp; (k = prompt("Key for this site"))) localStorage.setItem("backend1-key", k);
+  return k;
+}
+async function call(method, path, body, type = "application/json") {
+  const headers = { Authorization: "Bearer " + key() };
+  if (body !== undefined) headers["Content-Type"] = type;
+  const res = await fetch(API + path, { method, headers, body });
+  if (res.status === 401) localStorage.removeItem("backend1-key");
+  if (!res.ok) throw new Error((await res.json()).error);
+  return res;
+}
+
+// Save a todo, change it, and read them all
+let { version } = await (await call("PUT", "/store/todos/milk",
+  JSON.stringify({ data: { text: "Buy milk", done: false } }))).json();
+await call("PUT", "/store/todos/milk",
+  JSON.stringify({ data: { text: "Buy milk", done: true }, version }));
+const { rows } = await (await call("GET", "/store/todos")).json();
+
+// Keep a copy of the weather for an hour, then let it disappear
+await call("PUT", "/kv/weather", JSON.stringify({ data: { high: 72 }, seconds: 3600 }));
+
+// Upload a picture the user picked
+const upload = (file) =&gt;
+  call("PUT", "/files/" + file.name.replace(/[^\w.-]/g, "-"), file, file.type);
+
+// Speak
+async function speak(text) {
+  const res = await call("POST", "/tts", JSON.stringify({ text, lang: "ur" }));
+  new Audio(URL.createObjectURL(await res.blob())).play();
+}</code></pre>
+<div class="tw"><table><thead><tr><th>Where</th><th>How</th></tr></thead><tbody><tr><td>An HTML file on your Mac</td><td>Paste the lines in and enter the <code>local</code> key once.</td></tr><tr><td>Neocities</td><td>The same lines with the <code>neocities</code> key, if Neocities allows it. See below.</td></tr></tbody></table></div>
+<div class="note warn"><strong>Test Neocities first</strong>Free Neocities accounts reportedly block pages from calling outside services, and the paid Supporter plan lifts that. This comes from <a href='https://corsfix.com/blog/fix-neocities-content-security-policy'>Corsfix</a> and a <a href='https://content-security-policy.neocities.org'>Neocities demo site</a>, not Neocities’ own docs. Stage 1 checks it with a tiny page.</div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section id="s9">
+  <div class="sec-head"><span class="num">9</span><h2>Order of work</h2></div>
+  <div class="body">
+<h3>Stage 1. Saving data</h3>
+<ul class="check">
+<li>A todo saved from a local HTML file is there after a reload. <span class="expect">Expect version 1.</span></li>
+<li>A wrong key, and no key. <span class="expect">Expect 401 both times.</span></li>
+<li>An old version from a second tab. <span class="expect">Expect 409 and no change.</span></li>
+<li>The <code>neocities</code> key asks for CF7’s todos. <span class="expect">Expect an empty list.</span></li>
+<li>A tiny Neocities page calls the Worker. <span class="expect">Expect it to work, or a “Content Security Policy” message in the Console.</span></li>
+</ul>
+<h3>Stage 2. CF7 and its people</h3>
+<ul class="check">
+<li>Sign in with Google through Shoo, then reload. <span class="expect">Expect to stay signed in.</span></li>
+<li>Sign in with an address that isn’t on the list. <span class="expect">Expect to be refused.</span></li>
+<li>Two test people each save “milk”. <span class="expect">Expect each to see only their own.</span></li>
+<li>One asks for the other’s list by name. <span class="expect">Expect 400.</span></li>
+<li>Look for the key in CF7’s page and its network requests. <span class="expect">Expect not to find it.</span></li>
+</ul>
+<h3>Stage 3. Files and KV</h3>
+<ul class="check">
+<li>Save <code>weather</code> for 60 seconds, then read it two minutes later. <span class="expect">Expect 404.</span></li>
+<li>Upload a picture, then show it in the page.</li>
+<li>Upload something over 25 MB. <span class="expect">Expect 413.</span></li>
+</ul>
+<h3>Stage 4. Speech</h3>
+<ul class="check">
+<li>Send آپ کیسے ہیں؟ twice. <span class="expect">Expect <code>X-Cache: MISS</code>, then <code>HIT</code>.</span></li>
+<li>Set <code>DAILY_CHARACTERS</code> to 10 and send a longer new line twice. <span class="expect">Expect 429 by the second.</span></li>
+</ul>
+<h3>Backups</h3>
+<p>D1 can go back to any minute in the last 30 days. KV and R2 have no such undo, so a deleted value or file is gone. Once a month, save a copy of the data to your Mac:</p>
+<pre><code class="language-bash">npx wrangler d1 export backend1 --remote --output=backend1-backup.sql</code></pre>
+<h3>Later</h3>
+<div class="tw"><table><thead><tr><th>Idea</th><th>What it needs</th><th></th></tr></thead><tbody><tr><td>Anyone can read some data</td><td>A “public” mark on a collection, and an address that needs no key</td><td><span class="tag later">Later</span></td></tr><tr><td>Neocities visitors can save</td><td>Sign-in through CF7, or tight limits</td><td><span class="tag decide">Your choice</span></td></tr><tr><td>Pictures, text, speech to text</td><td>One file in <code>src/</code> and one line in <code>ROUTES</code> each</td><td><span class="tag later">Later</span></td></tr><tr><td>Video and 3D</td><td>They take minutes, so the Worker starts a job and the page checks back</td><td><span class="tag later">Later</span></td></tr><tr><td>Live voice</td><td>A connection that stays open, and its own cost check</td><td><span class="tag later">Later</span></td></tr></tbody></table></div>
+<div class="note ok"><strong>First step</strong>Build stage 1 and test it from one local HTML file and one Neocities page. Then connect CF7.</div>
+  </div>
+</section>
+
+<footer>
+  Plan only. Nothing here has been deployed. It combines the AI Worker plan (<code>cloudflare-ai-worker1.html</code>) with storage.
+  <p style="margin:8px 0 0">December 19, 2026 · Plan version <span id="plan-version">3</span></p>
+</footer>
+
+</div>
+<script>
+(function () {
+  var KEY = 'library1.plan.nav-mode';
+  var body = document.body;
+  var nav = document.querySelector('.sidenav');
+  var tabs = Array.prototype.slice.call(nav.querySelectorAll('.sn-tabs a[href^="#s"]'));
+  var allTab = nav.querySelector('[data-all]');
+  var sections = Array.prototype.slice.call(document.querySelectorAll('section[id]'));
+  tabs.forEach(function (a) { a.title = a.querySelector('.t').textContent; });
+  var mode = 'scroll';
+  try { if (localStorage.getItem(KEY) === 'focus') mode = 'focus'; } catch (e) {}
+
+  function setActive(id) {
+    tabs.forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + id); });
+    allTab.classList.toggle('active', id === null && mode === 'focus');
+    var cur = id ? nav.querySelector('a[href="#' + id + '"]') : null;
+    if (cur && nav.scrollWidth > nav.clientWidth + 1) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function showAll() {
+    body.classList.remove('focusing');
+    sections.forEach(function (s) { s.classList.remove('shown'); });
+  }
+  function focusOn(id) {
+    body.classList.add('focusing');
+    sections.forEach(function (s) { s.classList.toggle('shown', s.id === id); });
+    setActive(id);
+    var s = document.getElementById(id);
+    if (s) s.scrollIntoView({ block: 'start' });
+  }
+  function setMode(m, save) {
+    mode = m;
+    document.documentElement.setAttribute('data-nav-mode', m);
+    body.classList.toggle('focus-mode', m === 'focus');
+    nav.querySelectorAll('.sn-mode button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === m));
+    });
+    if (m === 'scroll') { showAll(); onScroll(); } else { setActive(null); }
+    if (save) { try { localStorage.setItem(KEY, m); } catch (e) {} }
+  }
+
+  nav.querySelector('.sn-mode').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-mode]');
+    if (b) setMode(b.getAttribute('data-mode'), true);
+  });
+
+  // Side tabs and the existing contents links both follow the chosen mode.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[href^="#"]');
+    if (!a) return;
+    if (a === allTab) {
+      e.preventDefault(); showAll(); setActive(null); window.scrollTo(0, 0); return;
+    }
+    var id = a.getAttribute('href').slice(1);
+    var target = document.getElementById(id);
+    if (!target || target.tagName !== 'SECTION') return;
+    e.preventDefault();
+    if (mode === 'focus') { focusOn(id); }
+    else { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); setActive(id); }
+    if (history.replaceState) history.replaceState(null, '', '#' + id);
+  });
+
+  // Highlight the section in view.
+  var ticking = false;
+  function onScroll() {
+    if (body.classList.contains('focusing')) return;
+    var line = window.innerHeight * 0.3, current = null;
+    sections.forEach(function (s) { if (s.getBoundingClientRect().top <= line) current = s.id; });
+    setActive(current);
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(function () { ticking = false; onScroll(); }); }
+  }, { passive: true });
+
+  setMode(mode, false);
+  var start = location.hash.slice(1);
+  if (mode === 'focus' && start && document.getElementById(start) && document.getElementById(start).tagName === 'SECTION') focusOn(start);
+  var pre = document.getElementById('pre-focus');
+  if (pre) pre.parentNode.removeChild(pre);
+})();
+</script>
+<script>
+// Font switcher: remembers the choice in localStorage.
+(function () {
+  var KEY = 'library1.plan.font';
+  var group = document.querySelector('.sn-font');
+  if (!group) return;
+  function setFont(f, save) {
+    document.documentElement.setAttribute('data-font', f);
+    group.querySelectorAll('button[data-font]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-font') === f));
+    });
+    if (save) { try { localStorage.setItem(KEY, f); } catch (e) {} }
+  }
+  group.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-font]');
+    if (b) setFont(b.getAttribute('data-font'), true);
+  });
+  setFont(document.documentElement.getAttribute('data-font') || 'serif', false);
+})();
+</script>
+<script>
+// Syntax colours from Shiki (esm.sh CDN, pinned). If the CDN can't load, the code stays as plain text.
+// The coloured result is cached in localStorage, so a reload paints the colours at once instead of
+// showing plain code first. The cache is only used when every block's text still matches exactly.
+(function () {
+  var blocks = Array.prototype.slice.call(document.querySelectorAll('pre > code'));
+  if (!blocks.length) return;
+  var CACHE = 'library1.plan.shiki-v1';
+  var texts = blocks.map(function (c) { return c.textContent; });
+  var sig = (function (s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return 'shiki@4.6.1:' + s.length + ':' + h; })(texts.join('\u0000'));
+  try {
+    var saved = JSON.parse(localStorage.getItem(CACHE) || 'null');
+    if (saved && saved.sig === sig && saved.html && saved.html.length === blocks.length) {
+      var outs = saved.html.map(function (h, i) {
+        if (typeof h !== 'string') return null;
+        var tpl = document.createElement('template');
+        tpl.innerHTML = '<code>' + h + '</code>';
+        var o = tpl.content.firstChild;
+        return o && o.textContent === texts[i] ? o : null;
+      });
+      if (outs.every(function (o) { return o; })) {
+        blocks.forEach(function (c, i) { c.innerHTML = outs[i].innerHTML; c.classList.add('shiki-done'); });
+        return;
+      }
+    }
+  } catch (e) {}
+  import('https://esm.sh/shiki@4.6.1').then(function (shiki) {
+    var langs = [];
+    blocks.forEach(function (c) {
+      var m = /(?:^|\s)language-([\w-]+)/.exec(c.className);
+      var l = m ? m[1] : 'text';
+      c.setAttribute('data-lang', l);
+      if (langs.indexOf(l) < 0 && l !== 'text') langs.push(l);
+    });
+    return shiki.createHighlighter({ themes: ['github-dark'], langs: langs }).then(function (hl) {
+      blocks.forEach(function (c) {
+        var text = c.textContent;
+        try {
+          var tpl = document.createElement('template');
+          tpl.innerHTML = hl.codeToHtml(text, { lang: c.getAttribute('data-lang'), theme: 'github-dark' });
+          var out = tpl.content.querySelector('code');
+          if (!out || out.textContent !== text) return;
+          c.innerHTML = out.innerHTML;
+          c.classList.add('shiki-done');
+        } catch (e) {}
+      });
+      if (blocks.every(function (c) { return c.classList.contains('shiki-done'); })) {
+        try { localStorage.setItem(CACHE, JSON.stringify({ sig: sig, html: blocks.map(function (c) { return c.innerHTML; }) })); } catch (e) {}
+      }
+    });
+  }).catch(function () {});
+})();
+</script>
+<div class="toast" id="reload-toast" role="status" aria-live="polite"></div>
+<script>
+// Small "Page refreshed" toast, shown only when this load was a reload.
+(function () {
+  var t = document.getElementById('reload-toast');
+  var reload = false;
+  try {
+    var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    if (nav) reload = nav.type === 'reload';
+    else if (performance.navigation) reload = performance.navigation.type === 1;
+  } catch (e) {}
+  if (!t || !reload) return;
+  setTimeout(function () {
+    t.textContent = 'Page refreshed';
+    t.classList.add('show');
+    setTimeout(function () { t.classList.remove('show'); }, 2500);
+  }, 150);
+})();
+</script>
+</body>
+</html>

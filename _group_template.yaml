@@ -1,4 +1,4 @@
-# Group template. Copy this file into a folder of apps as _group.yaml.
+# Group template. Copy this file into a folder of apps as _meta/_group.yaml.
 # The folder name is the group ID. Each child app needs its own index.html and _app.yaml.
 # Replace the sample values before use.
 schema_version: 2

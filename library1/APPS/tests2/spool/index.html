@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spool · Speech to text</title>
+<link rel="icon" href="svgs/favicon.svg">
+<script>
+try { if (["light", "dark"].includes(localStorage["library1.spool.theme"])) document.documentElement.dataset.theme = localStorage["library1.spool.theme"]; } catch {}
+</script>
+<link rel="stylesheet" href="spool.css">
+<script defer src="spool.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="svgs/favicon.svg" width="38" height="38" alt="">Spool</div>
+  <button id="theme" role="switch" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>Dark mode</button>
+  <div id="account" hidden><span id="user" dir="auto"></span><button id="out">Sign out</button></div>
+</header>
+<main>
+  <div class="heading"><h1>Speech to text</h1><span>Up to 2 minutes</span></div>
+  <section class="deck" aria-label="Audio player">
+    <div class="tape"><span id="clip" dir="auto">Sample recording</span><span class="spools" aria-hidden="true"><i></i><i></i></span></div>
+    <div class="track"><canvas id="wave" aria-hidden="true"></canvas><input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Seek audio" disabled></div>
+    <div class="transport">
+      <button id="play" aria-label="Play" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M6 3 21 12 6 21Z"/></svg></button>
+      <div class="clock"><span id="elapsed">0:00</span><span id="total"> / 0:00</span></div>
+      <button id="sample" hidden>Load sample</button>
+    </div>
+    <audio id="audio"></audio>
+  </section>
+  <label class="picker">Transcription model<select id="engineChoice" disabled><option value="@cf/openai/whisper-large-v3-turbo">Cloudflare · Whisper Large V3 Turbo</option></select></label>
+  <div class="tools">
+    <button id="record"><i></i><span id="recordLabel">Record</span></button>
+    <input id="file" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm" hidden>
+    <button id="open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Open file</button>
+    <a id="native" class="primary" href="native-google" hidden>Continue with Google</a>
+    <button id="submit" class="primary" disabled>Continue with Google</button>
+  </div>
+  <p id="status" role="status">Preparing sample…</p>
+  <section class="paper">
+    <div class="row"><h2><label for="text">Transcript</label></h2><button id="save" hidden>Save edits</button><button id="copy" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H3v13h2"/></svg>Copy</button></div>
+    <textarea id="text" maxlength="20000" dir="auto" placeholder="Your transcript will appear here. You can edit it before copying." readonly></textarea>
+    <div class="row stats"><span id="stats">0 words</span><span id="language">Auto-detect language</span></div>
+  </section>
+  <section id="history" hidden>
+    <div class="row"><h2>Saved transcripts</h2><button id="refresh">Refresh</button></div>
+    <p id="empty">No saved transcripts yet.</p><div id="list"></div>
+    <button id="more" hidden>Load older transcripts</button>
+  </section>
+  <footer>Transcribe sends audio to the selected provider through backend1. <span id="storage"></span>
+    <details><summary>API details</summary><code>POST https://backend1.arfanc.com/stt</code><code id="model">@cf/openai/whisper-large-v3-turbo</code></details>
+  </footer>
+</main>
+</body></html>

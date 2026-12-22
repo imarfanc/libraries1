@@ -1,0 +1,29 @@
+schema_version: 2
+
+app:
+  version: '1.0.0'
+  name: 'Test 5 · Local accounts'
+  description: 'Create accounts, switch users and manage personal todos.'
+  detail: 'Start pnpm dev in backend1. Each account has its own list and can change its password.'
+
+appearance:
+  icon: lucide:users
+  color: warning
+  favicon: 'svgs/favicon.svg'
+
+catalog:
+  space: general
+  tags: [backend1, accounts, passwords, todos]
+
+dates:
+  created: '2026-12-19'
+  updated: '2026-12-21'
+
+runtime:
+  runs: frame
+  entry_point: 'index.html'
+  secondary_links: []
+  keys: []
+  storage:
+    - { kind: localstorage, name: '{site}.test5', about: 'Selected username and sign-in tokens, never passwords.' }
+    - { kind: backend1, name: 'test5-todos', about: 'Private todos for each local account.' }

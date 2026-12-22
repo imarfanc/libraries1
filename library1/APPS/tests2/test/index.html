@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test 1 · Key login</title>
+<link rel="icon" type="image/svg+xml" href="svgs/favicon.svg">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f7f6f2, #191a1c);
+    --card: light-dark(#ffffff, #232527);
+    --text: light-dark(#22252a, #e8e6e1);
+    --soft: light-dark(#62666d, #a2a6ad);
+    --line: light-dark(#dcdad3, #3a3d41);
+    --accent: light-dark(#0b6b58, #63c9b0);
+    --bad: light-dark(#a3301f, #f2917f);
+    accent-color: var(--accent);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.25; }
+  h2 { margin: 0 0 4px; font-size: 18px; }
+  p { margin: 0 0 12px; }
+  .soft { color: var(--soft); font-size: 14px; }
+  section { margin-top: 20px; padding: 18px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  form, .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input, select, button { font: inherit; color: inherit; min-height: 38px; }
+  input:not([type=checkbox], [type=file]), select { padding: 5px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; }
+  input[type=text], input[type=password] { flex: 1 1 200px; min-width: 0; }
+  input[type=number] { width: 90px; }
+  input[type=checkbox] { width: 20px; min-height: 20px; margin: 0; }
+  input[type=file] { flex: 1 1 200px; min-width: 0; }
+  button { padding: 5px 14px; background: transparent; border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.main { background: var(--accent); border-color: var(--accent); color: light-dark(#fff, #10211d); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ul { list-style: none; margin: 12px 0 0; padding: 0; }
+  li { padding: 8px 0; border-top: 1px solid var(--line); }
+  li.row { flex-wrap: nowrap; }
+  li .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li.done input[type=text] { text-decoration: line-through; color: var(--soft); }
+  img { display: block; max-width: 100%; max-height: 320px; margin-top: 8px; border-radius: 7px; }
+  .note { margin: 12px 0 0; }
+  .note:empty { display: none; }
+  .bad { color: var(--bad); }
+  #log { font: 13px/1.6 ui-monospace, monospace; }
+  #log li { padding: 3px 0; border: 0; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>backend1 test page</h1>
+  <p class="soft">An HTML file on this Mac that saves through the Worker.</p>
+
+  <section>
+    <h2>Key</h2>
+    <form id="key-form">
+      <input type="password" id="key" aria-label="Key" placeholder="Paste the key from keys/local.txt" autocomplete="off" required>
+      <button class="main">Connect</button>
+    </form>
+    <div class="row" id="connected" hidden>
+      <span class="name">Connected. This browser remembers the key.</span>
+      <button id="forget">Forget key</button>
+    </div>
+    <p class="note" id="key-note" role="status"></p>
+  </section>
+
+  <div id="features" hidden>
+    <section>
+      <h2>Todos</h2>
+      <p class="soft">Saved in D1, the database. Click a todo's text to change it.</p>
+      <form id="todo-form">
+        <input type="text" id="todo-text" aria-label="New todo" placeholder="Buy milk" maxlength="500" required>
+        <button class="main">Add</button>
+      </form>
+      <p class="note" id="todo-note" role="status"></p>
+      <ul id="todos"></ul>
+    </section>
+
+    <section>
+      <h2>Weather</h2>
+      <p class="soft">Kept in KV, which deletes it by itself when the time is up.</p>
+      <form id="weather-form">
+        <label>High today <input type="number" id="high" value="72" required></label>
+        <label>Keep for
+          <select id="seconds">
+            <option value="60">1 minute</option>
+            <option value="3600">1 hour</option>
+          </select>
+        </label>
+        <button class="main">Keep</button>
+        <button type="button" id="weather-read">Read again</button>
+      </form>
+      <p class="note" id="weather-note" role="status"></p>
+    </section>
+
+    <section>
+      <h2>Files</h2>
+      <p class="soft">Saved in R2, up to 25 MB each. A file with the same name replaces the old one.</p>
+      <form id="file-form">
+        <input type="file" id="file" aria-label="File to upload" required>
+        <button class="main">Upload</button>
+      </form>
+      <p class="note" id="file-note" role="status"></p>
+      <ul id="files"></ul>
+    </section>
+  </div>
+
+  <section>
+    <h2>Requests</h2>
+    <p class="soft">What this page asked the Worker, newest first.</p>
+    <ul id="log"></ul>
+  </section>
+</main>
+
+<script>
+// The Worker's address. This one is the copy that runs on this Mac with `pnpm dev`.
+const API = "http://localhost:26351";
+// Keep existing sign-ins on the original preview origin only.
+if (location.origin === "http://localhost:26353" && !localStorage.getItem("library1.test")) {
+  const previous = localStorage.getItem("backend1-key");
+  if (previous) {
+    localStorage.setItem("library1.test", previous);
+    localStorage.removeItem("backend1-key");
+  }
+}
+const KEY = "library1.test";   // where this browser keeps the key. Never write the key in this file.
+
+const $ = (id) => document.getElementById(id);
+const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+
+function make(tag, props = {}, ...children) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...children);
+  return el;
+}
+function note(id, text, bad = false) {
+  $(id).textContent = text;
+  $(id).classList.toggle("bad", bad);
+}
+
+// ---- Talking to the Worker ----
+
+async function call(method, path, body, type = "application/json") {
+  const headers = { Authorization: "Bearer " + (localStorage.getItem(KEY) ?? "") };
+  if (body !== undefined) headers["Content-Type"] = type;
+  let res;
+  try {
+    res = await fetch(API + path, { method, headers, body });
+  } catch {
+    log(method, path, "no answer");
+    throw Object.assign(new Error("Can't reach the Worker. In the backend1 folder, run: pnpm dev"), { status: 0 });
+  }
+  log(method, path, res.status);
+  if (!res.ok) {
+    const { error } = await res.json().catch(() => ({ error: "Something went wrong" }));
+    throw Object.assign(new Error(error), { status: res.status });
+  }
+  return res;
+}
+function log(method, path, result) {
+  $("log").prepend(make("li", { textContent: `${clock(Date.now())}  ${method} ${path} → ${result}` }));
+  while ($("log").children.length > 12) $("log").lastChild.remove();
+}
+// Runs an action and shows any problem beside the feature it belongs to.
+const run = (noteId, action) => async (event) => {
+  event?.preventDefault();
+  note(noteId, "");
+  try {
+    await action(event);
+  } catch (e) {
+    if (e.status === 401) return disconnect("That key doesn't work. Paste the one from keys/local.txt.");
+    note(noteId, e.message, true);
+  }
+};
+
+// ---- Key ----
+
+async function connect() {
+  await showTodos();   // the first real request also checks the key
+  $("key-form").hidden = true;
+  $("connected").hidden = false;
+  $("features").hidden = false;
+  await Promise.all([run("weather-note", showWeather)(), run("file-note", showFiles)()]);
+}
+function disconnect(message = "") {
+  localStorage.removeItem(KEY);
+  $("key").value = "";
+  $("key-form").hidden = false;
+  $("connected").hidden = true;
+  $("features").hidden = true;
+  note("key-note", message, true);
+}
+$("key-form").onsubmit = run("key-note", async () => {
+  localStorage.setItem(KEY, $("key").value.trim());
+  await connect();
+});
+$("forget").onclick = () => disconnect();
+
+// ---- Todos, in /store ----
+
+async function showTodos() {
+  const items = [];
+  let next = "";
+  do {
+    const page = await (await call("GET", "/store/todos" + (next && "?after=" + encodeURIComponent(next)))).json();
+    items.push(...page.rows);
+    next = page.next;
+  } while (next);
+  $("todos").replaceChildren(...items.map(todoRow));
+}
+// Every change sends the version this tab last read. If another tab saved since, the Worker
+// answers 409, nothing changes, and this tab loads the latest list.
+async function change(action) {
+  try {
+    await action();
+    await showTodos();
+  } catch (e) {
+    if (e.status !== 409) throw e;
+    await showTodos();
+    note("todo-note", "That todo changed in another tab, so your change wasn't saved. This is the latest.", true);
+  }
+}
+function todoRow({ id, data, version }) {
+  const save = (next) => run("todo-note", () => change(() =>
+    call("PUT", "/store/todos/" + id, JSON.stringify({ data: { ...data, ...next }, version }))))();
+
+  const done = make("input", { type: "checkbox", checked: data.done, ariaLabel: "Done: " + data.text });
+  done.onchange = () => save({ done: done.checked });
+
+  const text = make("input", { type: "text", value: data.text, maxLength: 500, ariaLabel: "Todo text" });
+  text.onchange = () => text.value.trim() ? save({ text: text.value.trim() }) : (text.value = data.text);
+
+  const remove = make("button", { textContent: "Delete" });
+  remove.onclick = run("todo-note", () => change(() => call("DELETE", `/store/todos/${id}?version=${version}`)));
+
+  return make("li", { className: data.done ? "row done" : "row" },
+    done, text, make("span", { className: "soft", textContent: "v" + version, title: "Version" }), remove);
+}
+$("todo-form").onsubmit = run("todo-note", async () => {
+  const id = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);   // sorts by time added
+  const data = { text: $("todo-text").value.trim(), done: false };
+  if (!data.text) return;
+  await call("PUT", "/store/todos/" + id, JSON.stringify({ data }));
+  $("todo-text").value = "";
+  await showTodos();
+});
+
+// ---- Weather, in /kv ----
+
+async function showWeather() {
+  try {
+    const { data } = await (await call("GET", "/kv/weather")).json();
+    note("weather-note", `High of ${data.high}°. It disappears at ${clock(data.until)}.`);
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    note("weather-note", "Nothing kept right now.");
+  }
+}
+$("weather-form").onsubmit = run("weather-note", async () => {
+  const seconds = Number($("seconds").value);
+  const data = { high: Number($("high").value), until: Date.now() + seconds * 1000 };
+  await call("PUT", "/kv/weather", JSON.stringify({ data, seconds }));
+  await showWeather();
+});
+$("weather-read").onclick = run("weather-note", showWeather);
+
+// ---- Files, in /files ----
+
+const size = (n) => n < 1024 ? n + " bytes" : n < 1024 ** 2 ? Math.round(n / 1024) + " KB" : (n / 1024 ** 2).toFixed(1) + " MB";
+
+async function showFiles() {
+  const { files } = await (await call("GET", "/files")).json();
+  $("files").replaceChildren(...files.map(fileRow));
+}
+function fileRow({ name, size: bytes }) {
+  const path = "/files/" + encodeURIComponent(name);
+  const li = make("li");
+  const open = make("button", { textContent: "Open" });
+  // A plain link can't send the key, so the page fetches the file. Pictures show here, the rest download.
+  open.onclick = run("file-note", async () => {
+    const blob = await (await call("GET", path)).blob();
+    const url = URL.createObjectURL(blob);
+    if (blob.type.startsWith("image/")) {
+      li.querySelector("img")?.remove();
+      li.append(make("img", { src: url, alt: name }));
+    } else {
+      make("a", { href: url, download: name }).click();
+    }
+  });
+  const remove = make("button", { textContent: "Delete" });
+  remove.onclick = run("file-note", async () => { await call("DELETE", path); await showFiles(); });
+  li.append(make("div", { className: "row" },
+    make("span", { className: "name", textContent: name }),
+    make("span", { className: "soft", textContent: size(bytes) }), open, remove));
+  return li;
+}
+$("file-form").onsubmit = run("file-note", async () => {
+  const file = $("file").files[0];
+  // The Worker allows letters, digits, dot, dash and underscore in names, 100 at most.
+  const name = file.name.replace(/[^\w.-]/g, "-").slice(-100);
+  await call("PUT", "/files/" + name, file, file.type || "application/octet-stream");
+  $("file-form").reset();
+  await showFiles();
+});
+
+if (localStorage.getItem(KEY)) run("key-note", connect)();
+</script>
+</body>
+</html>

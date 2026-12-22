@@ -1,0 +1,31 @@
+schema_version: 2
+
+app:
+  version: '1.0.0'
+  name: 'backend1: one Worker for all your pages'
+  description: 'Read the original backend1 architecture and implementation plan.'
+  detail: 'A design reference, with sample requests and code. Some details predate the current Worker.'
+
+appearance:
+  icon: lucide:notebook-text
+  color: info
+  favicon: 'svgs/favicon.svg'
+
+catalog:
+  space: general
+  tags: [backend1, documentation, architecture, plan]
+
+dates:
+  created: '2026-12-19'
+  updated: '2026-12-21'
+
+runtime:
+  runs: frame
+  entry_point: 'index.html'
+  secondary_links: []
+  keys: []
+  storage:
+    - { kind: localstorage, name: '{site}.plan.font', about: 'Reading font.' }
+    - { kind: localstorage, name: '{site}.plan.nav-mode', about: 'Navigation mode.' }
+    - { kind: localstorage, name: '{site}.plan.shiki-v1', about: 'Cached code highlighting.' }
+    - { kind: sessionstorage, name: '{site}.plan.pos', about: 'Reading position during this session.' }

@@ -1,0 +1,31 @@
+schema_version: 2
+
+app:
+  version: '1.5.0'
+  name: 'Cadence · Text to speech'
+  description: 'Turn scripts into private recordings with Gemini, Inworld or OpenRouter voices.'
+  detail: 'Open in ArfanHtml2 0.7.4 or run pnpm speech for a browser. The app runs on this Mac and uses only https://backend1.arfanc.com/tts.'
+
+appearance:
+  icon: lucide:audio-lines
+  color: primary
+  favicon: 'svgs/favicon.svg'
+
+catalog:
+  space: general
+  tags: [backend1, speech, audio, gemini]
+
+dates:
+  created: '2026-12-21'
+  updated: '2026-12-21'
+
+runtime:
+  runs: frame
+  entry_point: 'index.html'
+  secondary_links: []
+  keys: []
+  storage:
+    - { kind: localstorage, name: '{site}.cadence.theme', about: 'Light or dark mode override.' }
+    - { kind: backend1, name: 'tts', about: 'Online profiles, scripts, voice settings, usage and private WAV files on backend1.arfanc.com.' }
+    - { kind: sessionstorage, name: '{site}.cadence', about: 'One draft during Google sign-in.' }
+    - { kind: shoo, name: 'Google sign-in', about: 'In ArfanHtml2 memory across reloads until sign-out, expiry or quit; managed by Shoo in a standalone browser.' }

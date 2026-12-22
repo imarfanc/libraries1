@@ -1,4 +1,4 @@
-# html-library1 app template. Copy this file beside an app's index.html as _app.yaml.
+# App template. Copy this file beside an app's index.html as _app.yaml.
 # The folder name is the app ID. Replace the sample values before use.
 schema_version: 2
 
@@ -35,11 +35,10 @@ dates:
 # shortcuts and replace none with a list if the app saves anything.
 runtime:
   runs: 'frame'
-  # HTML filenames are relative to this manifest. Only the entry point and
-  # listed links are excluded from Standalone HTML. Other files stay visible.
+  # HTML filenames are relative to this manifest. The viewer defaults to index.html.
   entry_point: 'index.html'
   secondary_links: []
-  # Replace the empty list above to add shortcuts on the library card.
+  # Replace the empty list above to add shortcuts in the sidebar.
   # secondary_links:
   #   - label: 'Guide'
   #     path: 'guide.html'

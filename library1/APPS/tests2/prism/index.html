@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prism · Image generation</title>
+<link rel="icon" href="svgs/favicon.svg">
+<script>try { const t=localStorage.getItem('library1.prism.theme'); if (['light','dark'].includes(t)) document.documentElement.dataset.theme=t; } catch {}</script>
+<link rel="stylesheet" href="prism.css"><script defer src="prism.js"></script>
+</head>
+<body>
+<header><div class="brand"><img src="svgs/favicon.svg" width="37" height="37" alt="">Prism</div>
+<button id="theme" role="switch" aria-checked="false">Dark mode</button>
+<div id="account" hidden><span id="user" dir="auto"></span><button id="out">Sign out</button></div></header>
+<main>
+<section class="studio">
+<form id="form">
+  <h1>Image studio</h1>
+  <fieldset id="fields">
+    <div class="line"><label for="prompt">Prompt</label><button type="button" id="sample">Try a sample</button></div>
+    <textarea id="prompt" dir="auto" placeholder="Describe a scene, its light and style…" maxlength="2000"></textarea>
+    <div id="count">0 / 2,000</div>
+    <label for="model">Image model</label>
+    <select id="model" disabled><option>Google · Nano Banana 3</option></select>
+    <a id="native" class="primary" href="native-google" hidden>Continue with Google</a>
+    <button class="primary" id="submit" disabled>Continue with Google</button>
+  </fieldset>
+  <p id="status" role="status"></p>
+  <p class="note">Your chosen provider receives the prompt. Backend1 saves the prompt and image privately to your account. Up to 20 attempts per day.</p>
+</form>
+<figure>
+  <div class="mat"><img id="preview" src="poster.jpg" alt="Orange cabin among lavender hills under a golden moon"></div>
+  <figcaption><div class="line"><strong id="title">Sample · Nano Banana 3</strong><span id="size"></span></div>
+  <p id="caption" dir="auto"></p>
+  <div id="actions" hidden><button id="reuse">Use prompt</button><button id="copy">Copy image</button><a id="download">Download</a><button id="delete">Delete</button></div></figcaption>
+</figure>
+</section>
+<section id="gallery" hidden>
+  <div class="line"><h2>Your gallery</h2><button id="refresh">Refresh</button></div>
+  <p id="empty">Your first generated image will appear here.</p><div id="list"></div>
+  <button id="more" hidden>Load older images</button>
+</section>
+</main></body></html>

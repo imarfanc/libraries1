@@ -1,0 +1,10 @@
+schema_version: 2
+
+group:
+  name: Backend1 tests
+  description: Login and storage tests, Cadence, Spool, Prism and the backend1 guides.
+
+appearance:
+  icon: lucide:database
+  color: info
+  favicon: 'svgs/favicon.svg'

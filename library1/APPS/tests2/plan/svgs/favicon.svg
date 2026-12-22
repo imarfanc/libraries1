@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
+  <title>backend1: one Worker for all your pages</title>
+  <rect width="64" height="64" rx="15" fill="#22546a"/>
+  <g fill="none" stroke="#fffaf0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="11" width="33" height="42" rx="4"/><path d="M24 12v40m8-29h10m-10 9h10m-10 9h6"/></g>
+</svg>

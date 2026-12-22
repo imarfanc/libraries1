@@ -1,4 +1,4 @@
-# library1. Apps live in APPS/.
+# Open this folder in ArfanHtml2. It discovers APPS/ and hosts app files locally.
 schema_version: 2
 
 library:
@@ -18,7 +18,3 @@ catalog:
 dates:
   created: '2026-12-21'
   updated: '2026-12-21'
-
-server:
-  port: 8123
-  preview: 'library1'

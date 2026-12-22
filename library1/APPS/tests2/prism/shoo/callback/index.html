@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Signing in to Prism</title>
+<body>
+<script>
+// Only the native PKCE transaction returns to macOS. Never put a token in a URL.
+const query = new URLSearchParams(location.search);
+const state = query.get("state");
+if (location.origin === "http://localhost:26360" && /^ah2-[0-9a-f-]{36}$/i.test(state)) {
+  history.replaceState(null, "", location.pathname);
+  if (query.getAll("state").length === 1 && query.getAll("code").length === 1 && !query.has("error")) {
+    const back = document.createElement("a");
+    back.href = "arfanhtml2-shoo://callback?" + new URLSearchParams({ state, code:query.get("code") });
+    back.textContent = "Return to ArfanHtml2";
+    document.body.append(back);
+    location.replace(back.href);
+  } else {
+    document.body.textContent = "Sign-in did not finish. Close this window and try again.";
+    location.replace("arfanhtml2-shoo://callback?" + new URLSearchParams({ state, error:"cancelled" }));
+  }
+} else {
+  const script = document.createElement("script");
+  script.src = "https://shoo.dev/shoo.js";
+  script.dataset.shooScope = "profile email";
+  script.dataset.shooFallbackPath = "/";
+  document.head.append(script);
+}
+</script>

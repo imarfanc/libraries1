@@ -1,0 +1,25 @@
+schema_version: 2
+app:
+  version: '1.0.0'
+  name: 'Prism · Image generation'
+  description: 'Generate images from a prompt and revisit your private gallery.'
+  detail: 'Open in ArfanHtml2 0.7.5 or run pnpm prism in backend1 for the browser preview.'
+appearance:
+  icon: lucide:aperture
+  color: primary
+  favicon: 'svgs/favicon.svg'
+catalog:
+  space: general
+  tags: [backend1, ai, images, generation]
+dates:
+  created: '2026-12-21'
+  updated: '2026-12-21'
+runtime:
+  runs: frame
+  entry_point: 'index.html'
+  secondary_links: []
+  keys: []
+  storage:
+    - { kind: localstorage, name: 'library1.prism.theme', about: 'Light or dark mode override.' }
+    - { kind: shoo, name: 'Google sign-in', about: 'Separate session in ArfanHtml2 memory until expiry, logout or quit.' }
+    - { kind: backend1, name: 'images', about: 'Private prompts, generated images and model details.' }

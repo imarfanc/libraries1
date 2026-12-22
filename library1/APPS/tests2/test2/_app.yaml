@@ -1,0 +1,29 @@
+schema_version: 2
+
+app:
+  version: '1.0.0'
+  name: 'Test 2 · Google todos'
+  description: 'Save a separate todo list for each Google sign-in.'
+  detail: 'Run pnpm dev and ./serve.sh test2 in backend1. Use http://localhost:26352 in a browser for Shoo sign-in.'
+
+appearance:
+  icon: lucide:list-checks
+  color: info
+  favicon: 'svgs/favicon.svg'
+
+catalog:
+  space: general
+  tags: [backend1, google, shoo, todos]
+
+dates:
+  created: '2026-12-19'
+  updated: '2026-12-21'
+
+runtime:
+  runs: frame
+  entry_point: 'index.html'
+  secondary_links: []
+  keys: []
+  storage:
+    - { kind: backend1, name: 'test2-todos', about: 'Private todos for the signed-in Google user.' }
+    - { kind: shoo, name: 'Google sign-in', about: 'Shoo keeps the sign-in for the registered origin.' }

@@ -1,0 +1,29 @@
+schema_version: 2
+
+app:
+  version: '1.0.0'
+  name: 'Test 3 · Neocities'
+  description: 'Test Google profile details and private todos on a Neocities page.'
+  detail: 'For the local test, run pnpm dev and ./serve.sh test3 in backend1. Open http://localhost:26354 in a browser.'
+
+appearance:
+  icon: lucide:contact
+  color: primary
+  favicon: 'svgs/favicon.svg'
+
+catalog:
+  space: general
+  tags: [backend1, neocities, google, profile]
+
+dates:
+  created: '2026-12-19'
+  updated: '2026-12-21'
+
+runtime:
+  runs: frame
+  entry_point: 'index.html'
+  secondary_links: []
+  keys: []
+  storage:
+    - { kind: backend1, name: 'test3-todos', about: 'Private todos for the signed-in Google user.' }
+    - { kind: shoo, name: 'Google sign-in', about: 'Shoo provides the current name, email and picture.' }
