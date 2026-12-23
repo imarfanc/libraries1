@@ -1,0 +1,8 @@
+schema_version: 2
+group:
+  name: 'Backend2 tests'
+  description: 'Six local apps for online sign-in, collections, speech, transcripts and images.'
+appearance:
+  icon: 'lucide:layers'
+  color: 'info'
+  favicon: 'svgs/favicon.svg'

@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shared list</title><link rel="icon" href="svgs/favicon.svg">
+<style>
+*{box-sizing:border-box}body{background:#eff2ed;color:#193632;font:16px/1.5 system-ui;margin:0}main{max-width:740px;margin:4vh auto;padding:0 20px}header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}b{background:#ffdf87;border-radius:7px;font-size:12px;padding:4px 7px}#login{margin-left:auto}h1{letter-spacing:-.04em;font-size:34px;line-height:1.1}form,article,pre{padding:22px;background:white;border-radius:16px;box-shadow:0 4px 12px #19363208;margin:20px 0;overflow-wrap:anywhere}pre{white-space:pre-wrap}button,input,textarea,select{font:inherit;border:1px solid #c9d6ce;background:#fff;color:#193632;padding:10px 13px;border-radius:9px;margin:5px 5px 5px 0;max-width:100%}input,textarea,select,audio{width:100%}button{cursor:pointer}button:hover{border-color:#185648}form button,#login{color:white;background:#185648}button:disabled{opacity:.5}textarea{min-height:90px}img:not([hidden]){width:100%;display:block;border-radius:10px;margin:12px 0}label{display:block;font-weight:550;margin:10px 0}#message{color:#a44228;position:sticky;top:10px;background:#eff2ed}small{color:#5f706a}a{color:#185648}
+</style>
+<main><header><b>TEST</b> Backend2 / shared-list<button id="login" hidden>Sign out</button></header><p id="message" role="status"></p><small id="who">Local page · Online test data</small><form id="credentials"><h1>Shared list</h1><p>Everyone with this key can change the same list.</p><label>Shared key<input type="password" id="secret" required autocomplete="current-password"></label><button>Sign in</button></form><div id="content" hidden><h1>Shared list</h1><p>Everyone with the key can change these tasks.</p>
+<form id="compose"><input id="entry" required placeholder="Add a task"><button>Add task</button></form>
+<label>List title <input id="title" placeholder="Weekend plans"></label><button id="saveTitle">Save title</button><section id="rows"></section>
+</div></main>
+<script type="module">
+const site='shared-list', host='https://backend2-preview.arfanc.workers.dev';
+const $=id=>document.getElementById(id), message=t=>$('message').textContent=t;
+let token='';
+function action(fn){return async event=>{event?.preventDefault();message('');try{await fn()}catch(e){message(e.message);if(e.status===401||e.code==='site_disabled'){token='';$('credentials').hidden=false;$('login').hidden=true;$('content').hidden=true}}}}
+function el(p,tag,text,props={}){const n=document.createElement(tag);if(text)n.textContent=text;Object.assign(n,props);p.append(n);return n}
+function button(p,title,fn){return el(p,'button',title,{onclick:action(fn),type:'button'})}
+async function request(method,path,data){
+ const headers={};if(token)headers.Authorization='Bearer '+token;
+ if(data!==undefined&&!(data instanceof Blob)){headers['Content-Type']='application/json';data=JSON.stringify(data)}
+ const r=await fetch(host+path,{method,headers,body:data,redirect:'error',credentials:'omit'});
+ if(!r.ok){const err=(await r.json().catch(()=>null))?.error;throw Object.assign(Error(err?.message||'Request failed.'),err,{status:r.status})}
+ return r.headers.get('content-type')?.includes('application/json')?r.json():r.blob();
+}
+$('login').onclick=action(async()=>{try{await request('POST','/sign-out')}finally{token='';location.reload()}});
+$('credentials').onsubmit=action(async()=>{
+ const secret=$('secret').value;$('secret').value='';message('Signing in…');
+ const answer=await request('POST','/sites/'+site+'/local-session',{method:'shared',username:$('username')?.value,secret});
+ token=answer.token;const me=await request('GET','/me');
+ message('');$('credentials').hidden=true;$('login').hidden=false;$('content').hidden=false;$('who').textContent=(me.access==='shared'?'Shared work':'My work')+' · '+me.userId.slice(0,8);
+  if($('identity'))$('identity').textContent=JSON.stringify(me,null,2);
+  if($('compose'))await notes();
+});
+async function notes(){
+ const path='/collections/'+(site==='shared-list'?'tasks':'notes');
+ async function list(){const {rows}=await request('GET',path);$('rows').replaceChildren();for(const row of rows){const box=el($('rows'),'article'),text=el(box,'textarea',null,{value:row.data.text});
+   button(box,'Save',async()=>{await request('PUT',path+'/'+row.id,{data:{text:text.value},version:row.version});await list()});
+   button(box,'Delete',async()=>{await request('DELETE',path+'/'+row.id+'?version='+row.version);await list()});el(box,'small','Version '+row.version);
+ }}
+ $('compose').onsubmit=action(async()=>{await request('PUT',path+'/'+crypto.randomUUID(),{data:{text:$('entry').value}});$('entry').value='';await list()});
+ if($('title')){const url='/collections/settings/title';let version=0;
+   try{const r=await request('GET',url);version=r.version;$('title').value=r.data}catch(e){if(e.status!==404)throw e}
+   $('saveTitle').onclick=action(async()=>{version=(await request('PUT',url,{data:$('title').value,version})).version;message('Title saved.')});}
+ await list();
+}
+
+</script></html>

@@ -1,0 +1,23 @@
+schema_version: 2
+app:
+  version: '1.0.0'
+  name: 'Transcribe'
+  description: 'Record or import audio, edit transcripts and save changes.'
+  detail: 'Open locally in ArfanHtml2 or a browser. Only API calls go online. Sign in again after closing or refreshing.'
+appearance:
+  icon: 'lucide:mic'
+  color: 'primary'
+  favicon: 'svgs/favicon.svg'
+catalog:
+  space: 'general'
+  tags: [backend2, transcribe]
+dates:
+  created: '2026-12-22'
+  updated: '2026-12-22'
+runtime:
+  runs: 'frame'
+  entry_point: 'index.html'
+  secondary_links: []
+  keys: []
+  storage:
+    - { kind: backend2, name: 'transcribe', about: 'Online preview data. Credentials are not saved; the session stays in memory.' }

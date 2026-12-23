@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Read aloud</title><link rel="icon" href="svgs/favicon.svg">
+<style>
+*{box-sizing:border-box}body{background:#eff2ed;color:#193632;font:16px/1.5 system-ui;margin:0}main{max-width:740px;margin:4vh auto;padding:0 20px}header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}b{background:#ffdf87;border-radius:7px;font-size:12px;padding:4px 7px}#login{margin-left:auto}h1{letter-spacing:-.04em;font-size:34px;line-height:1.1}form,article,pre{padding:22px;background:white;border-radius:16px;box-shadow:0 4px 12px #19363208;margin:20px 0;overflow-wrap:anywhere}pre{white-space:pre-wrap}button,input,textarea,select{font:inherit;border:1px solid #c9d6ce;background:#fff;color:#193632;padding:10px 13px;border-radius:9px;margin:5px 5px 5px 0;max-width:100%}input,textarea,select,audio{width:100%}button{cursor:pointer}button:hover{border-color:#185648}form button,#login{color:white;background:#185648}button:disabled{opacity:.5}textarea{min-height:90px}img:not([hidden]){width:100%;display:block;border-radius:10px;margin:12px 0}label{display:block;font-weight:550;margin:10px 0}#message{color:#a44228;position:sticky;top:10px;background:#eff2ed}small{color:#5f706a}a{color:#185648}
+</style>
+<main><header><b>TEST</b> Backend2 / speech<button id="login" hidden>Sign out</button></header><p id="message" role="status"></p><small id="who">Local page · Online test data</small><form id="credentials"><h1>Read aloud</h1><label>Username<input required id="username" value="tester" autocomplete="username"></label><label>Password<input type="password" id="secret" required autocomplete="current-password"></label><button>Sign in</button></form><div id="content" hidden><h1>Read aloud</h1><p>Repeat a script to reuse your recording. The test model plays a one-second tone.</p>
+<form id="generate"><label>Model<select id="models"></select></label><label>Script<textarea required id="text">The little boat drifted past the lighthouse.</textarea></label><section id="options"></section><button>Make speech</button></form><section id="rows"></section>
+</div></main>
+<script type="module">
+const site='speech', host='https://backend2-preview.arfanc.workers.dev';
+const $=id=>document.getElementById(id), message=t=>$('message').textContent=t;
+let token='';
+function action(fn){return async event=>{event?.preventDefault();message('');try{await fn()}catch(e){message(e.message);if(e.status===401||e.code==='site_disabled'){token='';$('credentials').hidden=false;$('login').hidden=true;$('content').hidden=true}}}}
+function el(p,tag,text,props={}){const n=document.createElement(tag);if(text)n.textContent=text;Object.assign(n,props);p.append(n);return n}
+function button(p,title,fn){return el(p,'button',title,{onclick:action(fn),type:'button'})}
+async function request(method,path,data){
+ const headers={};if(token)headers.Authorization='Bearer '+token;
+ if(data!==undefined&&!(data instanceof Blob)){headers['Content-Type']='application/json';data=JSON.stringify(data)}
+ const r=await fetch(host+path,{method,headers,body:data,redirect:'error',credentials:'omit'});
+ if(!r.ok){const err=(await r.json().catch(()=>null))?.error;throw Object.assign(Error(err?.message||'Request failed.'),err,{status:r.status})}
+ return r.headers.get('content-type')?.includes('application/json')?r.json():r.blob();
+}
+$('login').onclick=action(async()=>{try{await request('POST','/sign-out')}finally{token='';location.reload()}});
+$('credentials').onsubmit=action(async()=>{
+ const secret=$('secret').value;$('secret').value='';message('Signing in…');
+ const answer=await request('POST','/sites/'+site+'/local-session',{method:'password',username:$('username')?.value,secret});
+ token=answer.token;const me=await request('GET','/me');
+ message('');$('credentials').hidden=true;$('login').hidden=false;$('content').hidden=false;$('who').textContent=(me.access==='shared'?'Shared work':'My work')+' · '+me.userId.slice(0,8);
+  if($('identity'))$('identity').textContent=JSON.stringify(me,null,2);
+  if($('generate'))await studio();
+});
+async function studio(){
+ const id={images:'ai-image-gen1',speech:'ai-tts1',transcribe:'ai-stt1'}[site],path='/apis/'+id;let clip,recorder;
+ async function list(){const page=await request('GET','/results?api='+id);$('rows').replaceChildren();for(const row of page.results){
+  const box=el($('rows'),'article');el(box,'small',row.model+' · '+new Date(row.created).toLocaleString());const url='/results/'+row.id;
+  if(row.file){el(box,'p',row.settings.prompt||row.settings.text);const media=el(box,site==='speech'?'audio':'img',null,{hidden:true,controls:true});
+   button(box,'Open',async()=>{const blob=await request('GET',row.file);if(media.src)URL.revokeObjectURL(media.src);media.src=URL.createObjectURL(blob);media.hidden=false;download.href=media.src;download.hidden=false});
+   const download=el(box,'a','Download ',{hidden:true,download:row.id+'.'+row.mime.split('/')[1]});
+  }else{const text=el(box,'textarea',null,{value:row.text});button(box,'Save edit',async()=>{await request('PUT',url,{text:text.value,version:row.version});await list()})}
+  button(box,'Delete',async()=>{await request('DELETE',url);await list()});
+ }}
+ await list();const {models}=await request('GET',path);if(!models.length)throw Error('No configured models. Ask the owner to enable one.');
+ const select=$('models');for(const m of models)select.add(new Option(m.label,m.id));
+ select.onchange=()=>{$('options').replaceChildren();for(const [key,opt] of Object.entries(models[select.selectedIndex].options)){
+   const label=el($('options'),'label',key),field=el(label,opt.choices?'select':'input',null,{name:key});for(const value of opt.choices||[])field.add(new Option(value,value));field.value=opt.default;
+ }};select.onchange();
+ $('generate').onsubmit=action(async()=>{const send=$('generate').querySelector('button:not([type=button])');send.disabled=true;try{
+  const payload={model:select.value,...Object.fromEntries(new FormData($('generate')))};if($('text'))payload.text=$('text').value;if($('prompt'))payload.prompt=$('prompt').value;
+  message('Working…');const answer=await request('POST',path,payload);
+  message(answer.reused?'Reused your recording.':answer.id?'Saved.':'No speech detected.');await list();
+ }finally{send.disabled=false}});
+}
+
+</script></html>
